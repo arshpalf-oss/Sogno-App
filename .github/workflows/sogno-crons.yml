@@ -1,0 +1,44 @@
+name: Sogno Scheduled Crons
+
+on:
+  schedule:
+    # Runs every 5 minutes to trigger payment expiry & reminders on Vercel Hobby plans
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trigger-crons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Call Sogno cron endpoints
+        env:
+          APP_URL: ${{ vars.APP_URL || secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "APP_URL or CRON_SECRET is not configured yet; skipping scheduled cron trigger."
+            exit 0
+          fi
+
+          BASE_URL="${APP_URL%/}"
+          AUTH_HEADER="Authorization: Bearer ${CRON_SECRET}"
+
+          echo "Triggering expire-orders..."
+          curl -fsS --max-time 25 -X POST -H "$AUTH_HEADER" "${BASE_URL}/api/cron/expire-orders"
+          echo ""
+
+          echo "Triggering payment-reminders..."
+          curl -fsS --max-time 25 -X POST -H "$AUTH_HEADER" "${BASE_URL}/api/cron/payment-reminders"
+          echo ""
+
+          MINUTE=$(date -u +%M)
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$((10#$MINUTE % 15))" -lt 5 ]; then
+            echo "Triggering slot-reminders..."
+            curl -fsS --max-time 25 -X POST -H "$AUTH_HEADER" "${BASE_URL}/api/cron/slot-reminders"
+            echo ""
+          fi

@@ -111,11 +111,15 @@ npm run build         # Production Next.js build (all 76 routes)
    - Storage: `STORAGE_PROVIDER=vercel_blob` + `BLOB_READ_WRITE_TOKEN` (or `cloudinary` + Cloudinary credentials)
    - WhatsApp (when approved): `WHATSAPP_PROVIDER=meta`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`
    - Email alerts (optional): `EMAIL_PROVIDER=resend` + `RESEND_API_KEY` + `ALERT_EMAIL_TO`
-3. Deploy to Vercel. `vercel.json` automatically registers 3 secured serverless crons (`Authorization: Bearer <CRON_SECRET>`):
-   - `/api/cron/expire-orders` (`*/5 * * * *`) — Expires unpaid orders past deadline & releases reserved stock/slots/coupons.
-   - `/api/cron/payment-reminders` (`*/5 * * * *`) — Sends approaching-deadline WhatsApp reminders (respecting consent).
-   - `/api/cron/slot-reminders` (`*/15 * * * *`) — Sends upcoming slot prep notifications.
-4. Register your Meta WhatsApp Webhook URL as `https://<your-domain>/api/webhooks/whatsapp` with verify token `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, subscribing to `messages`.
+3. Deploy to Vercel. `vercel.json` configures a **Vercel Hobby-compatible** daily fallback cron (`0 0 * * *` on `/api/cron/expire-orders`), because Hobby plans reject sub-daily cron expressions.
+4. For real-time 5-minute expiry & reminders on Vercel Hobby, choose one of:
+   - **GitHub Actions (included)**: Set repository variable `APP_URL` (e.g. `https://your-app.vercel.app`) and secret `CRON_SECRET` (matching Vercel's `CRON_SECRET`) in **Settings → Secrets and variables → Actions**. `.github/workflows/sogno-crons.yml` will call all three secured endpoints (`Authorization: Bearer <CRON_SECRET>`):
+     - `/api/cron/expire-orders` (every 5 min) — Expires unpaid orders past deadline & releases reserved stock/slots/coupons.
+     - `/api/cron/payment-reminders` (every 5 min) — Sends approaching-deadline WhatsApp reminders (respecting consent).
+     - `/api/cron/slot-reminders` (every 15 min) — Sends upcoming slot prep notifications.
+   - **External scheduler** (e.g., cron-job.org / Upstash QStash) calling the same endpoints with `Authorization: Bearer <CRON_SECRET>`.
+   - **Vercel Pro**: Restore `*/5 * * * *` / `*/15 * * * *` schedules directly in `vercel.json`.
+5. Register your Meta WhatsApp Webhook URL as `https://<your-domain>/api/webhooks/whatsapp` with verify token `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, subscribing to `messages`.
 
 ---
 
