@@ -99,6 +99,7 @@ type ButtonProps = {
   type?: "button" | "submit";
   ariaLabel?: string;
   full?: boolean;
+  disabled?: boolean;
 };
 
 const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
@@ -128,6 +129,7 @@ export function Button({
   type = "button",
   ariaLabel,
   full,
+  disabled,
 }: ButtonProps) {
   const classes = cn(
     "btn-shine group inline-flex items-center justify-center gap-2 rounded-full font-semibold tracking-[0.01em] transition-all duration-300 hover:-translate-y-0.5 active:translate-y-0",
@@ -146,7 +148,7 @@ export function Button({
   }
 
   return (
-    <button type={type} onClick={onClick} className={classes} aria-label={ariaLabel}>
+    <button type={type} onClick={onClick} className={cn(classes, disabled && "cursor-not-allowed opacity-60")} aria-label={ariaLabel} disabled={disabled}>
       {children}
     </button>
   );
