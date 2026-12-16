@@ -1,6 +1,6 @@
 # Sogno Tiramisù storefront and operations app
 
-This repository now includes a React/Vite customer storefront and a Node/Express + SQLite ordering API with a protected staff console.
+This repository includes a React/Vite customer storefront and protected staff console. Vercel deployment uses serverless API functions with Neon Postgres; local and self-hosted deployments can use the Express + SQLite API.
 
 ## Run locally
 
@@ -13,21 +13,21 @@ ADMIN_PASSWORD='choose-a-private-password-of-at-least-12-characters' npm run dev
 
 Open http://localhost:5173 for customers and http://localhost:5173/admin for staff. Configure a real, unique password; do not use the example phrase. `dev:app` starts Vite and the API together. SQLite data is persisted in `data/sogno.sqlite` (override with `DB_PATH`). Keep that file private and backed up.
 
-## Deploy the current Vercel frontend with a persistent backend
+## Deploy entirely on Vercel
 
-The browser frontend and SQLite API must both be deployed; Vercel static hosting alone cannot run the SQLite Express server. This repository includes a `render.yaml` blueprint to run the API on Render with a persistent disk and a Vercel serverless API proxy at `/api/*`. `vercel.json` rewrites `/admin` and `/track` to the SPA entry page so deep links do not return Vercel 404s.
+The Vercel deployment uses serverless API functions and a Neon Postgres database connected through the Vercel Marketplace. This avoids a separate Render server and avoids trying to persist SQLite on Vercel's ephemeral function filesystem. `vercel.json` rewrites `/admin` and `/track` to the SPA, while `api/[...path].js` implements the API directly against Postgres.
 
-1. Deploy this repository as a Render Blueprint using `render.yaml`. Enter a private password of at least 12 characters in the `ADMIN_PASSWORD` secret prompt. It is kept server-side and is not part of the public source code. The blueprint mounts SQLite at `/var/data/sogno.sqlite`; its persistent disk requires a Render plan that supports disks.
-2. Copy the deployed API service's public root URL (for example, `https://your-api-service.onrender.com`). In Vercel Project Settings → Environment Variables, set `SOGNO_API_URL` to that root URL for Production and Preview as appropriate.
-3. Redeploy the Vercel project from the merged `main` branch. The Vercel function proxies same-origin `/api/*` calls, including the admin login cookie, to the Render API.
-4. Open `https://YOUR-DOMAIN/admin` and sign in with the password you entered in Render. Confirm `/api/store` loads, then test an order and staff status update before sharing the site.
+1. In the Vercel project, open **Storage / Marketplace Integrations**, add a Neon Postgres database, connect it to this Vercel project, and make sure `DATABASE_URL` is available to Production and Preview.
+2. In Vercel **Settings → Environment Variables**, set `ADMIN_PASSWORD` to a private password of at least 12 characters. This value is used only in server-side functions; it is not included in the browser bundle or source.
+3. Redeploy the Vercel project from `main`. On the first API request, the function creates the tables and seeds the initial catalog. Orders, products, settings, tracking events, and sessions are stored in Postgres.
+4. Visit `https://YOUR-DOMAIN/admin`, sign in, verify the catalog and settings, and place a test order before launch.
 
-If `SOGNO_API_URL` is absent, the Vercel API proxy intentionally returns a clear 503 instead of pretending ordering is operational. For other hosts, run `npm run build` and `npm run server` with `NODE_ENV=production`, a server-only `ADMIN_PASSWORD` of at least 12 characters (or a bcrypt `ADMIN_PASSWORD_HASH`), `DB_PATH` on persistent storage, and HTTPS in front. Back up the database and test restore procedures before launch.
+The Express/SQLite server remains available for self-hosting, but is not required for Vercel. Do not configure `SOGNO_API_URL` for the Vercel-native mode.
 
 ## Current operational features
 
 - Server-validated catalog, inventory, business open/closed and delivery enabled switches.
-- Validated orders saved in SQLite with server-priced totals, delivery fee, payment method/status, contact/address, PIN, status and configurable ETA.
+- Validated orders saved in the configured persistent database (Neon Postgres on Vercel, SQLite for local/self-hosted use) with server-priced totals, delivery fee, payment method/status, contact/address, PIN, status and configurable ETA.
 - Admin sign-in using a server-only password secret (or bcrypt hash), HTTP-only SameSite cookie sessions, 12-hour expiry and login attempt throttling.
 - Staff order queue with status updates; PIN allowlist; fees, free-delivery minimum and preparation/delivery time estimates.
 - Checkout supports cash on delivery and an optional UPI deep link when staff configure the merchant VPA. Customer order status can be tracked using order reference + phone; staff status updates are recorded and refresh on the customer tracking page.
