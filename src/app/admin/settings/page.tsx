@@ -12,15 +12,28 @@ import type {
   DeliveryZoneDoc,
   StoreSettingsDoc,
 } from "@/lib/domain/types";
+import type { DemoDataCounts } from "@/lib/db/demo-ids";
 
 export default function AdminSettingsPage() {
   const { toast } = useToast();
-  const [tab, setTab] = React.useState<"store" | "delivery" | "hours" | "zones" | "slots">("store");
+  const [tab, setTab] = React.useState<"store" | "delivery" | "hours" | "zones" | "slots" | "data">("store");
   const [store, setStore] = React.useState<StoreSettingsDoc | null>(null);
   const [delivery, setDelivery] = React.useState<DeliveryConfigurationDoc | null>(null);
   const [zones, setZones] = React.useState<DeliveryZoneDoc[]>([]);
   const [slots, setSlots] = React.useState<DeliverySlotDoc[]>([]);
   const [saving, setSaving] = React.useState(false);
+
+  // Demo / test data cleanup state (owner-only)
+  const [dataCounts, setDataCounts] = React.useState<DemoDataCounts | null>(null);
+  const [dataDriver, setDataDriver] = React.useState<"mongo" | "memory" | null>(null);
+  const [dataDenied, setDataDenied] = React.useState(false);
+  const [dataLoading, setDataLoading] = React.useState(false);
+  const [clearSampleOrders, setClearSampleOrders] = React.useState(true);
+  const [clearAllOrders, setClearAllOrders] = React.useState(false);
+  const [clearDemoStaff, setClearDemoStaff] = React.useState(false);
+  const [clearDemoCatalog, setClearDemoCatalog] = React.useState(false);
+  const [confirmClearText, setConfirmClearText] = React.useState("");
+  const [clearingData, setClearingData] = React.useState(false);
 
   // New zone quick form
   const [newZoneCode, setNewZoneCode] = React.useState("");
@@ -40,9 +53,93 @@ export default function AdminSettingsPage() {
     }
   }, []);
 
+  const loadDataCounts = React.useCallback(async () => {
+    setDataLoading(true);
+    setDataDenied(false);
+    try {
+      const r = await fetch("/api/admin/settings/reset-demo", { cache: "no-store" });
+      if (r.status === 403) {
+        setDataDenied(true);
+        return;
+      }
+      if (r.ok) {
+        const d = await r.json();
+        setDataCounts(d.counts as DemoDataCounts);
+        setDataDriver(d.driver);
+      }
+    } finally {
+      setDataLoading(false);
+    }
+  }, []);
+
   React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get("tab");
+    if (
+      requested === "store" ||
+      requested === "delivery" ||
+      requested === "hours" ||
+      requested === "zones" ||
+      requested === "slots" ||
+      requested === "data"
+    ) {
+      setTab(requested);
+    }
     void load();
   }, [load]);
+
+  React.useEffect(() => {
+    if (tab === "data") {
+      void loadDataCounts();
+    }
+  }, [tab, loadDataCounts]);
+
+  async function handleClearDemoData(e: React.FormEvent) {
+    e.preventDefault();
+    if (!clearSampleOrders && !clearAllOrders && !clearDemoStaff && !clearDemoCatalog) {
+      toast("Select at least one data group to clear.", "error");
+      return;
+    }
+    if (confirmClearText.trim() !== "CLEAR") {
+      toast("Type CLEAR in all caps to confirm.", "error");
+      return;
+    }
+    setClearingData(true);
+    try {
+      const r = await fetch("/api/admin/settings/reset-demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clearSampleOrders,
+          clearAllOrders,
+          clearDemoStaff,
+          clearDemoCatalog,
+          confirmText: confirmClearText.trim(),
+        }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        toast(j.error ?? "Failed to clear data.", "error");
+        return;
+      }
+      setDataCounts(j.counts as DemoDataCounts);
+      setConfirmClearText("");
+      const del = j.deleted as Record<string, number> | undefined;
+      const summary = [
+        del?.deletedOrders ? `${del.deletedOrders} orders` : "",
+        del?.deletedCustomers ? `${del.deletedCustomers} customers` : "",
+        del?.deletedNotifications ? `${del.deletedNotifications} alerts` : "",
+        del?.deletedStaff ? `${del.deletedStaff} demo staff` : "",
+        del?.deletedProducts ? `${del.deletedProducts} demo products` : "",
+        del?.deletedCoupons ? `${del.deletedCoupons} demo coupons` : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
+      toast(summary ? `Cleared: ${summary}.` : "No matching demo records remained.", "success");
+    } finally {
+      setClearingData(false);
+    }
+  }
 
   async function saveStore(e: React.FormEvent) {
     e.preventDefault();
@@ -165,6 +262,7 @@ export default function AdminSettingsPage() {
             ["hours", "Hours, Cutoff & Toggles"],
             ["zones", "PIN / Locality Zones"],
             ["slots", "Delivery / Pickup Slots"],
+            ["data", "Data & Reset"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -330,6 +428,160 @@ export default function AdminSettingsPage() {
             </Card>
           ))}
         </div>
+      )}
+
+      {tab === "data" && (
+        <Card className="p-5 sm:p-6 space-y-5">
+          <div>
+            <h2 className="font-display text-2xl font-semibold text-[#2A1A12]">
+              Clear Demo &amp; Test Data
+            </h2>
+            <p className="text-xs text-[#725A4E] mt-1 leading-relaxed">
+              Owner-only tool to clean out seeded sample records or test orders before going live.
+              Your Owner login, store settings, delivery zones, and delivery slots are never removed.
+            </p>
+          </div>
+
+          {dataDenied ? (
+            <p className="rounded-xl bg-[#FCECE9] px-4 py-3 text-xs font-semibold text-[#A63D2F]">
+              Only the Store Owner account can inspect or clear demo data.
+            </p>
+          ) : dataLoading && !dataCounts ? (
+            <p className="text-xs text-[#725A4E]">Checking current database counts...</p>
+          ) : (
+            <form onSubmit={handleClearDemoData} className="space-y-4">
+              {dataDriver === "memory" && (
+                <div className="rounded-xl bg-[#FAF2E1] border border-[#E6D0A7] p-3 text-xs text-[#5C4437] leading-relaxed">
+                  <strong className="text-[#805B22]">Temporary Demo Mode:</strong> Vercel is
+                  currently using temporary memory storage (<code>SOGNO_ALLOW_DEMO_STORE=true</code>).
+                  Clearing data updates this instance immediately, but data resets on server restart
+                  until MongoDB Atlas is connected.
+                </div>
+              )}
+
+              {dataCounts && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="rounded-xl bg-[#FAF6F0] border border-[#E4D8C7] p-3">
+                    <p className="text-[#725A4E]">Demo / Total Orders</p>
+                    <p className="text-lg font-bold text-[#2A1A12]">
+                      {dataCounts.demoOrders} / {dataCounts.totalOrders}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#FAF6F0] border border-[#E4D8C7] p-3">
+                    <p className="text-[#725A4E]">Customers &amp; Alerts</p>
+                    <p className="text-lg font-bold text-[#2A1A12]">
+                      {dataCounts.totalCustomers} / {dataCounts.totalNotifications}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#FAF6F0] border border-[#E4D8C7] p-3">
+                    <p className="text-[#725A4E]">Demo Staff Logins</p>
+                    <p className="text-lg font-bold text-[#2A1A12]">{dataCounts.demoStaff}</p>
+                  </div>
+                  <div className="rounded-xl bg-[#FAF6F0] border border-[#E4D8C7] p-3">
+                    <p className="text-[#725A4E]">Sample Menu / Coupons</p>
+                    <p className="text-lg font-bold text-[#2A1A12]">
+                      {dataCounts.demoCatalogProducts} / {dataCounts.demoCoupons}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-3 text-xs">
+                <label className="flex items-start gap-3 rounded-xl border border-[#EFE5D7] p-3.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 accent-[#3D2418]"
+                    checked={clearSampleOrders}
+                    onChange={(e) => setClearSampleOrders(e.target.checked)}
+                  />
+                  <div>
+                    <p className="font-semibold text-[#2A1A12]">
+                      Remove built-in sample order &amp; activity ({dataCounts?.demoOrders ?? 0} demo order)
+                    </p>
+                    <p className="text-[#725A4E] mt-0.5">
+                      Deletes only the seeded demo order (Ananya Verma), its payment, WhatsApp log,
+                      and alert. Keeps real customer orders untouched.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-3 rounded-xl border border-[#EBC0B8] bg-[#FCECE9]/40 p-3.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 accent-[#A63D2F]"
+                    checked={clearAllOrders}
+                    onChange={(e) => setClearAllOrders(e.target.checked)}
+                  />
+                  <div>
+                    <p className="font-semibold text-[#A63D2F]">
+                      Clear ALL orders, customers, payments, WhatsApp logs &amp; alerts ({dataCounts?.totalOrders ?? 0} orders total)
+                    </p>
+                    <p className="text-[#6B5346] mt-0.5">
+                      Use this to wipe test orders placed during setup. Also resets slot booking
+                      counts, coupon usage counts, and reserved/committed inventory back to 0.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-3 rounded-xl border border-[#EFE5D7] p-3.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 accent-[#3D2418]"
+                    checked={clearDemoStaff}
+                    onChange={(e) => setClearDemoStaff(e.target.checked)}
+                  />
+                  <div>
+                    <p className="font-semibold text-[#2A1A12]">
+                      Remove demo staff logins ({dataCounts?.demoStaff ?? 0} accounts)
+                    </p>
+                    <p className="text-[#725A4E] mt-0.5">
+                      Removes seeded verifier/kitchen/dispatch accounts with default passwords.
+                      Your Owner account and custom staff remain safe.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-3 rounded-xl border border-[#EFE5D7] p-3.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 accent-[#3D2418]"
+                    checked={clearDemoCatalog}
+                    onChange={(e) => setClearDemoCatalog(e.target.checked)}
+                  />
+                  <div>
+                    <p className="font-semibold text-[#2A1A12]">
+                      Remove sample menu items &amp; coupons ({dataCounts?.demoCatalogProducts ?? 0} products, {dataCounts?.demoCoupons ?? 0} coupons)
+                    </p>
+                    <p className="text-[#725A4E] mt-0.5">
+                      Removes the starter Tiramisu categories, products, variants, inventory, and
+                      SOGNO75/SWEET10 coupons. Your storefront menu will be empty until you add your
+                      own items in Admin &rarr; Menu.
+                    </p>
+                  </div>
+                </label>
+              </div>
+
+              <div className="max-w-xs space-y-1.5">
+                <Label htmlFor="confirm-clear">Type CLEAR to confirm</Label>
+                <Input
+                  id="confirm-clear"
+                  value={confirmClearText}
+                  onChange={(e) => setConfirmClearText(e.target.value)}
+                  placeholder="CLEAR"
+                />
+              </div>
+
+              <Button
+                type="submit"
+                variant="danger"
+                disabled={clearingData || confirmClearText.trim() !== "CLEAR"}
+              >
+                <Trash2 className="h-4 w-4" />
+                {clearingData ? "Clearing..." : "Clear Selected Data"}
+              </Button>
+            </form>
+          )}
+        </Card>
       )}
     </div>
   );

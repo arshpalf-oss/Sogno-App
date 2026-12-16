@@ -26,6 +26,20 @@ import {
   WhatsAppMessageLogModel,
 } from "./models";
 import type { Repository } from "./repository";
+import {
+  DEMO_CATEGORY_IDS,
+  DEMO_COUPON_IDS,
+  DEMO_CUSTOMER_IDS,
+  DEMO_EVENT_IDS,
+  DEMO_NOTIFICATION_IDS,
+  DEMO_ORDER_IDS,
+  DEMO_PAYMENT_IDS,
+  DEMO_PRODUCT_IDS,
+  DEMO_STAFF_IDS,
+  DEMO_VARIANT_IDS,
+  DEMO_WA_IDS,
+  type ClearDemoDataResult,
+} from "./demo-ids";
 import { buildSeedData } from "./seed-data";
 
 function plain<T>(doc: T): T {
@@ -523,6 +537,164 @@ export async function createMongoRepository(): Promise<Repository> {
     },
     async listSupportTickets() {
       return plain(await SupportTicketModel.find().sort({ createdAt: -1 }).lean());
+    },
+
+    async getDemoDataCounts() {
+      const [
+        demoOrders,
+        demoStaff,
+        demoCatalogProducts,
+        demoCoupons,
+        totalOrders,
+        totalCustomers,
+        totalNotifications,
+        totalWhatsAppLogs,
+      ] = await Promise.all([
+        OrderModel.countDocuments({ _id: { $in: [...DEMO_ORDER_IDS] } }),
+        StaffUserModel.countDocuments({ _id: { $in: [...DEMO_STAFF_IDS] } }),
+        ProductModel.countDocuments({ _id: { $in: [...DEMO_PRODUCT_IDS] } }),
+        CouponModel.countDocuments({ _id: { $in: [...DEMO_COUPON_IDS] } }),
+        OrderModel.countDocuments({}),
+        CustomerModel.countDocuments({}),
+        NotificationModel.countDocuments({}),
+        WhatsAppMessageLogModel.countDocuments({}),
+      ]);
+      return {
+        demoOrders,
+        demoStaff,
+        demoCatalogProducts,
+        demoCoupons,
+        totalOrders,
+        totalCustomers,
+        totalNotifications,
+        totalWhatsAppLogs,
+      };
+    },
+
+    async clearDemoData(options) {
+      const result: ClearDemoDataResult = {
+        deletedOrders: 0,
+        deletedCustomers: 0,
+        deletedPayments: 0,
+        deletedNotifications: 0,
+        deletedWhatsAppLogs: 0,
+        deletedStaff: 0,
+        deletedCategories: 0,
+        deletedProducts: 0,
+        deletedVariants: 0,
+        deletedInventory: 0,
+        deletedCoupons: 0,
+      };
+
+      if (options.clearAllOrders) {
+        const [ord, cust, pay, notif, wa] = await Promise.all([
+          OrderModel.deleteMany({}),
+          CustomerModel.deleteMany({}),
+          PaymentRecordModel.deleteMany({}),
+          NotificationModel.deleteMany({}),
+          WhatsAppMessageLogModel.deleteMany({}),
+          AddressModel.deleteMany({}),
+          PaymentProofModel.deleteMany({}),
+          OrderEventModel.deleteMany({}),
+          DeliveryAssignmentModel.deleteMany({}),
+          CouponRedemptionModel.deleteMany({}),
+          SupportTicketModel.deleteMany({}),
+          DeliverySlotModel.updateMany({}, { $set: { bookedByDate: {} } }),
+          CouponModel.updateMany({}, { $set: { usedCount: 0 } }),
+          InventoryModel.updateMany({}, { $set: { reservedCount: 0, committedCount: 0 } }),
+        ]);
+        result.deletedOrders = ord.deletedCount ?? 0;
+        result.deletedCustomers = cust.deletedCount ?? 0;
+        result.deletedPayments = pay.deletedCount ?? 0;
+        result.deletedNotifications = notif.deletedCount ?? 0;
+        result.deletedWhatsAppLogs = wa.deletedCount ?? 0;
+      } else if (options.clearSampleOrders) {
+        const demoOrders = await OrderModel.find({ _id: { $in: [...DEMO_ORDER_IDS] } }).lean();
+        for (const ord of demoOrders) {
+          if (ord.inventoryState === "reserved") {
+            for (const item of ord.itemsSnapshot) {
+              const inv = await InventoryModel.findOne({
+                productId: item.productId,
+                variantId: item.variantId,
+                dateKey: ord.slotSnapshot.dateKey,
+              }).lean();
+              if (inv) {
+                await InventoryModel.updateOne(
+                  { _id: inv._id },
+                  { $set: { reservedCount: Math.max(0, (inv.reservedCount ?? 0) - item.quantity) } }
+                );
+              }
+            }
+          }
+          if (ord.slotReserved && ord.slotSnapshot.slotId) {
+            const slot = await DeliverySlotModel.findById(ord.slotSnapshot.slotId).lean();
+            const currentBooked = slot?.bookedByDate?.[ord.slotSnapshot.dateKey] ?? 0;
+            if (currentBooked > 0) {
+              await DeliverySlotModel.updateOne(
+                { _id: ord.slotSnapshot.slotId },
+                { $set: { [`bookedByDate.${ord.slotSnapshot.dateKey}`]: currentBooked - 1 } }
+              );
+            }
+          }
+        }
+
+        const [ordRes, custRes, payRes, waRes, notifRes] = await Promise.all([
+          OrderModel.deleteMany({ _id: { $in: [...DEMO_ORDER_IDS] } }),
+          CustomerModel.deleteMany({ _id: { $in: [...DEMO_CUSTOMER_IDS] } }),
+          PaymentRecordModel.deleteMany({
+            $or: [{ _id: { $in: [...DEMO_PAYMENT_IDS] } }, { orderId: { $in: [...DEMO_ORDER_IDS] } }],
+          }),
+          WhatsAppMessageLogModel.deleteMany({
+            $or: [{ _id: { $in: [...DEMO_WA_IDS] } }, { orderId: { $in: [...DEMO_ORDER_IDS] } }],
+          }),
+          NotificationModel.deleteMany({
+            $or: [
+              { _id: { $in: [...DEMO_NOTIFICATION_IDS] } },
+              { entityType: "order", entityId: { $in: [...DEMO_ORDER_IDS] } },
+            ],
+          }),
+          AddressModel.deleteMany({ customerId: { $in: [...DEMO_CUSTOMER_IDS] } }),
+          PaymentProofModel.deleteMany({ orderId: { $in: [...DEMO_ORDER_IDS] } }),
+          OrderEventModel.deleteMany({
+            $or: [{ _id: { $in: [...DEMO_EVENT_IDS] } }, { orderId: { $in: [...DEMO_ORDER_IDS] } }],
+          }),
+          DeliveryAssignmentModel.deleteMany({ orderId: { $in: [...DEMO_ORDER_IDS] } }),
+          CouponRedemptionModel.deleteMany({ orderId: { $in: [...DEMO_ORDER_IDS] } }),
+        ]);
+        result.deletedOrders = ordRes.deletedCount ?? 0;
+        result.deletedCustomers = custRes.deletedCount ?? 0;
+        result.deletedPayments = payRes.deletedCount ?? 0;
+        result.deletedWhatsAppLogs = waRes.deletedCount ?? 0;
+        result.deletedNotifications = notifRes.deletedCount ?? 0;
+      }
+
+      if (options.clearDemoStaff) {
+        const staffRes = await StaffUserModel.deleteMany({ _id: { $in: [...DEMO_STAFF_IDS] } });
+        result.deletedStaff = staffRes.deletedCount ?? 0;
+      }
+
+      if (options.clearDemoCatalog) {
+        const [catRes, prodRes, varRes, invRes, cpnRes] = await Promise.all([
+          CategoryModel.deleteMany({ _id: { $in: [...DEMO_CATEGORY_IDS] } }),
+          ProductModel.deleteMany({ _id: { $in: [...DEMO_PRODUCT_IDS] } }),
+          ProductVariantModel.deleteMany({ _id: { $in: [...DEMO_VARIANT_IDS] } }),
+          InventoryModel.deleteMany({
+            $or: [
+              { productId: { $in: [...DEMO_PRODUCT_IDS] } },
+              { variantId: { $in: [...DEMO_VARIANT_IDS] } },
+            ],
+          }),
+          CouponModel.deleteMany({ _id: { $in: [...DEMO_COUPON_IDS] } }),
+          CouponRedemptionModel.deleteMany({ couponId: { $in: [...DEMO_COUPON_IDS] } }),
+        ]);
+        result.deletedCategories = catRes.deletedCount ?? 0;
+        result.deletedProducts = prodRes.deletedCount ?? 0;
+        result.deletedVariants = varRes.deletedCount ?? 0;
+        result.deletedInventory = invRes.deletedCount ?? 0;
+        result.deletedCoupons = cpnRes.deletedCount ?? 0;
+      }
+
+      return result;
     },
   };
 }

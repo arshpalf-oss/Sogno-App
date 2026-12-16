@@ -24,6 +24,12 @@ import type {
   WhatsAppMessageLogDoc,
 } from "../domain/types";
 
+import type {
+  ClearDemoDataOptions,
+  ClearDemoDataResult,
+  DemoDataCounts,
+} from "./demo-ids";
+
 export interface Repository {
   driver: "mongo" | "memory";
 
@@ -140,6 +146,9 @@ export interface Repository {
 
   createSupportTicket(doc: SupportTicketDoc): Promise<SupportTicketDoc>;
   listSupportTickets(): Promise<SupportTicketDoc[]>;
+
+  getDemoDataCounts(): Promise<DemoDataCounts>;
+  clearDemoData(options: ClearDemoDataOptions): Promise<ClearDemoDataResult>;
 
   resetAllDataForTests?(): Promise<void>;
 }

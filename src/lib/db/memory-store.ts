@@ -28,6 +28,20 @@ import type {
   WhatsAppMessageLogDoc,
 } from "../domain/types";
 import type { Repository } from "./repository";
+import {
+  DEMO_CATEGORY_IDS,
+  DEMO_COUPON_IDS,
+  DEMO_CUSTOMER_IDS,
+  DEMO_EVENT_IDS,
+  DEMO_NOTIFICATION_IDS,
+  DEMO_ORDER_IDS,
+  DEMO_PAYMENT_IDS,
+  DEMO_PRODUCT_IDS,
+  DEMO_STAFF_IDS,
+  DEMO_VARIANT_IDS,
+  DEMO_WA_IDS,
+  type ClearDemoDataResult,
+} from "./demo-ids";
 import { buildSeedData } from "./seed-data";
 
 interface MemoryDbState {
@@ -607,6 +621,175 @@ export async function createMemoryRepository(options?: {
       return deepClone(state.supportTickets).sort((a, b) =>
         b.createdAt.localeCompare(a.createdAt)
       );
+    },
+
+    async getDemoDataCounts() {
+      return {
+        demoOrders: state.orders.filter((o) =>
+          (DEMO_ORDER_IDS as readonly string[]).includes(o._id)
+        ).length,
+        demoStaff: state.staffUsers.filter((s) =>
+          (DEMO_STAFF_IDS as readonly string[]).includes(s._id)
+        ).length,
+        demoCatalogProducts: state.products.filter((p) =>
+          (DEMO_PRODUCT_IDS as readonly string[]).includes(p._id)
+        ).length,
+        demoCoupons: state.coupons.filter((c) =>
+          (DEMO_COUPON_IDS as readonly string[]).includes(c._id)
+        ).length,
+        totalOrders: state.orders.length,
+        totalCustomers: state.customers.length,
+        totalNotifications: state.notifications.length,
+        totalWhatsAppLogs: state.whatsappLogs.length,
+      };
+    },
+
+    async clearDemoData(options) {
+      const result: ClearDemoDataResult = {
+        deletedOrders: 0,
+        deletedCustomers: 0,
+        deletedPayments: 0,
+        deletedNotifications: 0,
+        deletedWhatsAppLogs: 0,
+        deletedStaff: 0,
+        deletedCategories: 0,
+        deletedProducts: 0,
+        deletedVariants: 0,
+        deletedInventory: 0,
+        deletedCoupons: 0,
+      };
+
+      if (options.clearAllOrders) {
+        result.deletedOrders = state.orders.length;
+        result.deletedCustomers = state.customers.length;
+        result.deletedPayments = state.paymentRecords.length;
+        result.deletedNotifications = state.notifications.length;
+        result.deletedWhatsAppLogs = state.whatsappLogs.length;
+
+        state.orders = [];
+        state.customers = [];
+        state.addresses = [];
+        state.paymentRecords = [];
+        state.paymentProofs = [];
+        state.orderEvents = [];
+        state.deliveryAssignments = [];
+        state.whatsappLogs = [];
+        state.couponRedemptions = [];
+        state.notifications = [];
+        state.supportTickets = [];
+        for (const s of state.deliverySlots) s.bookedByDate = {};
+        for (const c of state.coupons) c.usedCount = 0;
+        for (const inv of state.inventory) {
+          inv.reservedCount = 0;
+          inv.committedCount = 0;
+        }
+      } else if (options.clearSampleOrders) {
+        const orderIdSet = new Set<string>(DEMO_ORDER_IDS);
+        const custIdSet = new Set<string>(DEMO_CUSTOMER_IDS);
+        const payIdSet = new Set<string>(DEMO_PAYMENT_IDS);
+        const evtIdSet = new Set<string>(DEMO_EVENT_IDS);
+        const waIdSet = new Set<string>(DEMO_WA_IDS);
+        const notifIdSet = new Set<string>(DEMO_NOTIFICATION_IDS);
+
+        for (const ord of state.orders) {
+          if (orderIdSet.has(ord._id)) {
+            if (ord.inventoryState === "reserved") {
+              for (const item of ord.itemsSnapshot) {
+                const inv = state.inventory.find(
+                  (i) =>
+                    i.productId === item.productId &&
+                    i.variantId === item.variantId &&
+                    i.dateKey === ord.slotSnapshot.dateKey
+                );
+                if (inv) inv.reservedCount = Math.max(0, inv.reservedCount - item.quantity);
+              }
+            }
+            if (ord.slotReserved && ord.slotSnapshot.slotId) {
+              const slot = state.deliverySlots.find((s) => s._id === ord.slotSnapshot.slotId);
+              if (slot && (slot.bookedByDate[ord.slotSnapshot.dateKey] ?? 0) > 0) {
+                slot.bookedByDate[ord.slotSnapshot.dateKey] -= 1;
+              }
+            }
+          }
+        }
+
+        const prevOrders = state.orders.length;
+        state.orders = state.orders.filter((o) => !orderIdSet.has(o._id));
+        result.deletedOrders = prevOrders - state.orders.length;
+
+        const prevCust = state.customers.length;
+        state.customers = state.customers.filter((c) => !custIdSet.has(c._id));
+        result.deletedCustomers = prevCust - state.customers.length;
+        state.addresses = state.addresses.filter((a) => !custIdSet.has(a.customerId));
+
+        const prevPay = state.paymentRecords.length;
+        state.paymentRecords = state.paymentRecords.filter(
+          (p) => !payIdSet.has(p._id) && !orderIdSet.has(p.orderId)
+        );
+        result.deletedPayments = prevPay - state.paymentRecords.length;
+        state.paymentProofs = state.paymentProofs.filter((p) => !orderIdSet.has(p.orderId));
+        state.orderEvents = state.orderEvents.filter(
+          (e) => !evtIdSet.has(e._id) && !orderIdSet.has(e.orderId)
+        );
+        state.deliveryAssignments = state.deliveryAssignments.filter(
+          (d) => !orderIdSet.has(d.orderId)
+        );
+        state.couponRedemptions = state.couponRedemptions.filter(
+          (r) => !orderIdSet.has(r.orderId)
+        );
+
+        const prevWa = state.whatsappLogs.length;
+        state.whatsappLogs = state.whatsappLogs.filter(
+          (w) => !waIdSet.has(w._id) && (!w.orderId || !orderIdSet.has(w.orderId))
+        );
+        result.deletedWhatsAppLogs = prevWa - state.whatsappLogs.length;
+
+        const prevNotif = state.notifications.length;
+        state.notifications = state.notifications.filter(
+          (n) => !notifIdSet.has(n._id) && !(n.entityType === "order" && n.entityId && orderIdSet.has(n.entityId))
+        );
+        result.deletedNotifications = prevNotif - state.notifications.length;
+      }
+
+      if (options.clearDemoStaff) {
+        const staffSet = new Set<string>(DEMO_STAFF_IDS);
+        const prev = state.staffUsers.length;
+        state.staffUsers = state.staffUsers.filter((s) => !staffSet.has(s._id));
+        result.deletedStaff = prev - state.staffUsers.length;
+      }
+
+      if (options.clearDemoCatalog) {
+        const catSet = new Set<string>(DEMO_CATEGORY_IDS);
+        const prodSet = new Set<string>(DEMO_PRODUCT_IDS);
+        const varSet = new Set<string>(DEMO_VARIANT_IDS);
+        const cpnSet = new Set<string>(DEMO_COUPON_IDS);
+
+        const prevCat = state.categories.length;
+        state.categories = state.categories.filter((c) => !catSet.has(c._id));
+        result.deletedCategories = prevCat - state.categories.length;
+
+        const prevProd = state.products.length;
+        state.products = state.products.filter((p) => !prodSet.has(p._id));
+        result.deletedProducts = prevProd - state.products.length;
+
+        const prevVar = state.variants.length;
+        state.variants = state.variants.filter((v) => !varSet.has(v._id));
+        result.deletedVariants = prevVar - state.variants.length;
+
+        const prevInv = state.inventory.length;
+        state.inventory = state.inventory.filter(
+          (i) => !prodSet.has(i.productId) && !varSet.has(i.variantId)
+        );
+        result.deletedInventory = prevInv - state.inventory.length;
+
+        const prevCpn = state.coupons.length;
+        state.coupons = state.coupons.filter((c) => !cpnSet.has(c._id));
+        result.deletedCoupons = prevCpn - state.coupons.length;
+        state.couponRedemptions = state.couponRedemptions.filter((r) => !cpnSet.has(r.couponId));
+      }
+
+      flush();
+      return result;
     },
 
     async resetAllDataForTests() {
