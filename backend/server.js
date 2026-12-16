@@ -62,8 +62,11 @@ const rateMap = new Map();
 app.post('/api/admin/login',(req,res)=>{
   const ip=req.ip; const now=Date.now(); const record=rateMap.get(ip) || {count:0,start:now}; if(now-record.start>600000){record.count=0;record.start=now;} record.count++; rateMap.set(ip,record);
   if(record.count>12) return res.status(429).json({error:'Too many sign-in attempts. Try again in ten minutes.'});
-  const {password}=req.body || {}; const hash=process.env.ADMIN_PASSWORD_HASH;
-  if(!hash || !password || !bcrypt.compareSync(password,hash)) return res.status(401).json({error:'Incorrect admin password. Configure ADMIN_PASSWORD_HASH on the server.'});
+  const {password}=req.body || {}; const hash=process.env.ADMIN_PASSWORD_HASH; const configuredPassword=process.env.ADMIN_PASSWORD;
+  const matchesHash=Boolean(hash&&typeof password==='string'&&bcrypt.compareSync(password,hash));
+  const supplied=Buffer.from(typeof password==='string'?password:''); const expected=Buffer.from(configuredPassword||'');
+  const matchesSecret=Boolean(configuredPassword&&supplied.length===expected.length&&supplied.length>0&&crypto.timingSafeEqual(supplied,expected));
+  if(!matchesHash&&!matchesSecret) return res.status(401).json({error:'Incorrect admin password. Configure the server ADMIN_PASSWORD secret.'});
   const token=crypto.randomBytes(32).toString('hex'); const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
   db.prepare('INSERT INTO sessions VALUES(?,?)').run(tokenHash,now+12*60*60*1000);
   res.setHeader('Set-Cookie',`sogno_admin=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${process.env.NODE_ENV==='production'?'; Secure':''}`); res.json({ok:true});
