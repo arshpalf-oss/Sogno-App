@@ -72,6 +72,7 @@ app.post('/api/admin/login',(req,res)=>{
   res.setHeader('Set-Cookie',`sogno_admin=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${process.env.NODE_ENV==='production'?'; Secure':''}`); res.json({ok:true});
 });
 app.post('/api/admin/logout',(req,res)=>{ const token=cookieToken(req); if(token) db.prepare('DELETE FROM sessions WHERE token_hash=?').run(crypto.createHash('sha256').update(token).digest('hex')); res.setHeader('Set-Cookie','sogno_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); res.json({ok:true}); });
+app.get('/api/config',(_req,res)=>res.json({whatsappNumber:(process.env.SOGNO_WHATSAPP_NUMBER||getSetting('whatsappNumber','')).replace(/\D/g,'')}));
 app.get('/api/store',(_req,res)=>res.json({settings:Object.fromEntries(Object.keys(defaults).map(k=>[k,getSetting(k,defaults[k])])),products:db.prepare('SELECT * FROM products').all().map(p=>({...p,available:Boolean(p.available),notes:JSON.parse(p.notes||'[]')}))}));
 app.get('/api/admin/session',adminOnly,(_req,res)=>res.json({ok:true}));
 app.get('/api/admin/orders',adminOnly,(_req,res)=>res.json(db.prepare('SELECT * FROM orders ORDER BY created_at DESC LIMIT 300').all().map(o=>({...o,items:JSON.parse(o.items),events:db.prepare('SELECT event_type,detail,created_at FROM order_events WHERE order_id=? ORDER BY id').all(o.id)}))));
