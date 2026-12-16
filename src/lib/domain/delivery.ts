@@ -1,0 +1,2 @@
+export function distanceMeters(a:{lat:number;lng:number},b:{lat:number;lng:number}){const rad=(n:number)=>n*Math.PI/180;const dLat=rad(b.lat-a.lat),dLng=rad(b.lng-a.lng);const x=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;return Math.round(6371000*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x)));}
+export function deliveryFeeFor(distance:number,bands:{minMeters:number;maxMeters:number;feePaise:number}[]){const band=bands.find(x=>distance>=x.minMeters&&distance<=x.maxMeters);return band?.feePaise??null;}
