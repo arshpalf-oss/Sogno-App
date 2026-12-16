@@ -11,6 +11,12 @@ export interface StoredFileResult {
   publicUrl?: string;
 }
 
+function getStorageProvider(): StorageProviderKind {
+  const raw = getEnv("STORAGE_PROVIDER", "local").toLowerCase().replace(/_/g, "-");
+  if (raw === "vercel-blob" || raw === "cloudinary") return raw;
+  return "local";
+}
+
 function getLocalBaseDir(): string {
   const explicit = getEnv("LOCAL_UPLOAD_DIR");
   if (explicit) return path.resolve(process.cwd(), explicit);
@@ -32,7 +38,7 @@ export async function uploadPrivateProof(params: {
   mimeType: string;
   orderNumber: string;
 }): Promise<StoredFileResult> {
-  const provider = (getEnv("STORAGE_PROVIDER", "local") as StorageProviderKind) || "local";
+  const provider = getStorageProvider();
   const key = `proof-${params.orderNumber.replace(/[^A-Z0-9-]/gi, "")}-${crypto
     .randomBytes(6)
     .toString("hex")}.${params.ext}`;
@@ -97,7 +103,7 @@ export async function uploadPublicAsset(params: {
   mimeType: string;
   prefix?: string;
 }): Promise<StoredFileResult> {
-  const provider = (getEnv("STORAGE_PROVIDER", "local") as StorageProviderKind) || "local";
+  const provider = getStorageProvider();
   const key = `${params.prefix ?? "asset"}-${Date.now()}-${crypto
     .randomBytes(4)
     .toString("hex")}.${params.ext}`;

@@ -48,6 +48,19 @@ export async function connectMongo(): Promise<typeof mongoose> {
       })
       .catch((err) => {
         cache.promise = null;
+        const e = err as { name?: string; code?: string | number; message?: string };
+        // Redact any URI/credentials; log only safe diagnostic fields.
+        console.error("[mongo] connection failed", {
+          name: e?.name,
+          code: e?.code,
+          hint: e?.message?.includes("ECONNREFUSED") || e?.message?.includes("ENOTFOUND")
+            ? "Check MONGODB_URI hostname"
+            : e?.message?.includes("auth") || e?.code === 8000 || e?.code === 18
+            ? "Check Atlas username/password (URL-encode special chars)"
+            : e?.message?.includes("Server selection timed out")
+            ? "Check Atlas Network Access IP allowlist (0.0.0.0/0)"
+            : "Check MONGODB_URI configuration",
+        });
         throw err;
       });
   }

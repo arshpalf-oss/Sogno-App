@@ -32,6 +32,24 @@ function plain<T>(doc: T): T {
   return JSON.parse(JSON.stringify(doc)) as T;
 }
 
+/**
+ * Strips Mongoose-managed timestamp fields so $set / $setOnInsert never
+ * conflict with `timestamps: true` (MongoServerError code 40).
+ */
+function stripTimestamps<T extends object>(doc: T): Record<string, unknown> {
+  const copy = { ...(doc as Record<string, unknown>) };
+  delete copy.createdAt;
+  delete copy.updatedAt;
+  delete copy.__v;
+  return copy;
+}
+
+function isDuplicateKeyError(err: unknown): boolean {
+  return Boolean(
+    err && typeof err === "object" && "code" in err && (err as { code?: number }).code === 11000
+  );
+}
+
 export async function createMongoRepository(): Promise<Repository> {
   await connectMongo();
 
@@ -42,37 +60,59 @@ export async function createMongoRepository(): Promise<Repository> {
       const found = await StoreSettingsModel.findOne({ key: "default" }).lean();
       if (found) return plain(found);
       const seed = buildSeedData();
-      await StoreSettingsModel.updateOne(
-        { key: "default" },
-        { $setOnInsert: seed.storeSettings },
-        { upsert: true }
-      );
-      return plain(seed.storeSettings);
+      try {
+        await StoreSettingsModel.updateOne(
+          { key: "default" },
+          { $setOnInsert: stripTimestamps(seed.storeSettings) },
+          { upsert: true }
+        );
+      } catch (err) {
+        if (!isDuplicateKeyError(err)) throw err;
+      }
+      const after = await StoreSettingsModel.findOne({ key: "default" }).lean();
+      return plain(after ?? seed.storeSettings);
     },
     async saveStoreSettings(doc) {
-      await StoreSettingsModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await StoreSettingsModel.updateOne(
+        { _id: doc._id },
+        { $set: stripTimestamps(doc) },
+        { upsert: true }
+      );
       return plain(doc);
     },
     async getDeliveryConfig() {
       const found = await DeliveryConfigurationModel.findOne({ key: "default" }).lean();
       if (found) return plain(found);
       const seed = buildSeedData();
-      await DeliveryConfigurationModel.updateOne(
-        { key: "default" },
-        { $setOnInsert: seed.deliveryConfig },
-        { upsert: true }
-      );
-      return plain(seed.deliveryConfig);
+      try {
+        await DeliveryConfigurationModel.updateOne(
+          { key: "default" },
+          { $setOnInsert: stripTimestamps(seed.deliveryConfig) },
+          { upsert: true }
+        );
+      } catch (err) {
+        if (!isDuplicateKeyError(err)) throw err;
+      }
+      const after = await DeliveryConfigurationModel.findOne({ key: "default" }).lean();
+      return plain(after ?? seed.deliveryConfig);
     },
     async saveDeliveryConfig(doc) {
-      await DeliveryConfigurationModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await DeliveryConfigurationModel.updateOne(
+        { _id: doc._id },
+        { $set: stripTimestamps(doc) },
+        { upsert: true }
+      );
       return plain(doc);
     },
     async listDeliveryZones() {
       return plain(await DeliveryZoneModel.find().lean());
     },
     async upsertDeliveryZone(doc) {
-      await DeliveryZoneModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await DeliveryZoneModel.updateOne(
+        { _id: doc._id },
+        { $set: stripTimestamps(doc) },
+        { upsert: true }
+      );
       return plain(doc);
     },
     async deleteDeliveryZone(id) {
@@ -82,7 +122,11 @@ export async function createMongoRepository(): Promise<Repository> {
       return plain(await DeliverySlotModel.find().sort({ sortOrder: 1 }).lean());
     },
     async upsertDeliverySlot(doc) {
-      await DeliverySlotModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await DeliverySlotModel.updateOne(
+        { _id: doc._id },
+        { $set: stripTimestamps(doc) },
+        { upsert: true }
+      );
       return plain(doc);
     },
     async deleteDeliverySlot(id) {
@@ -124,7 +168,7 @@ export async function createMongoRepository(): Promise<Repository> {
       return plain(await AdminUserModel.find().lean());
     },
     async upsertAdminUser(doc) {
-      await AdminUserModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await AdminUserModel.updateOne({ _id: doc._id }, { $set: stripTimestamps(doc) }, { upsert: true });
       return plain(doc);
     },
     async findStaffByEmail(email) {
@@ -139,7 +183,7 @@ export async function createMongoRepository(): Promise<Repository> {
       return plain(await StaffUserModel.find().lean());
     },
     async upsertStaffUser(doc) {
-      await StaffUserModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await StaffUserModel.updateOne({ _id: doc._id }, { $set: stripTimestamps(doc) }, { upsert: true });
       return plain(doc);
     },
 
@@ -148,14 +192,14 @@ export async function createMongoRepository(): Promise<Repository> {
       return found ? plain(found) : null;
     },
     async upsertCustomer(doc) {
-      await CustomerModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await CustomerModel.updateOne({ _id: doc._id }, { $set: stripTimestamps(doc) }, { upsert: true });
       return plain(doc);
     },
     async listCustomers() {
       return plain(await CustomerModel.find().sort({ lastOrderAt: -1 }).lean());
     },
     async upsertAddress(doc) {
-      await AddressModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await AddressModel.updateOne({ _id: doc._id }, { $set: stripTimestamps(doc) }, { upsert: true });
       return plain(doc);
     },
 
@@ -163,7 +207,7 @@ export async function createMongoRepository(): Promise<Repository> {
       return plain(await CategoryModel.find().sort({ sortOrder: 1 }).lean());
     },
     async upsertCategory(doc) {
-      await CategoryModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await CategoryModel.updateOne({ _id: doc._id }, { $set: stripTimestamps(doc) }, { upsert: true });
       return plain(doc);
     },
     async deleteCategory(id) {
@@ -177,7 +221,7 @@ export async function createMongoRepository(): Promise<Repository> {
       return found ? plain(found) : null;
     },
     async upsertProduct(doc) {
-      await ProductModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await ProductModel.updateOne({ _id: doc._id }, { $set: stripTimestamps(doc) }, { upsert: true });
       return plain(doc);
     },
     async listVariants(productId) {
@@ -189,7 +233,7 @@ export async function createMongoRepository(): Promise<Repository> {
       return found ? plain(found) : null;
     },
     async upsertVariant(doc) {
-      await ProductVariantModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await ProductVariantModel.updateOne({ _id: doc._id }, { $set: stripTimestamps(doc) }, { upsert: true });
       return plain(doc);
     },
     async listInventory(dateKey) {
@@ -210,7 +254,6 @@ export async function createMongoRepository(): Promise<Repository> {
         reservedCount: 0,
         committedCount: 0,
         lowStockThreshold: 4,
-        updatedAt: new Date().toISOString(),
       };
       const found = await InventoryModel.findOneAndUpdate(
         { key },
@@ -220,7 +263,7 @@ export async function createMongoRepository(): Promise<Repository> {
       return plain(found);
     },
     async upsertInventory(doc) {
-      await InventoryModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await InventoryModel.updateOne({ _id: doc._id }, { $set: stripTimestamps(doc) }, { upsert: true });
       return plain(doc);
     },
     async atomicReserveInventory(key, quantity) {
@@ -292,7 +335,7 @@ export async function createMongoRepository(): Promise<Repository> {
       return found ? plain(found) : null;
     },
     async upsertCoupon(doc) {
-      await CouponModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      await CouponModel.updateOne({ _id: doc._id }, { $set: stripTimestamps(doc) }, { upsert: true });
       return plain(doc);
     },
     async countCustomerCouponRedemptions(couponId, normalizedPhone) {
@@ -353,7 +396,7 @@ export async function createMongoRepository(): Promise<Repository> {
       return found ? plain(found) : null;
     },
     async updateOrder(doc) {
-      await OrderModel.updateOne({ _id: doc._id }, { $set: doc });
+      await OrderModel.updateOne({ _id: doc._id }, { $set: stripTimestamps(doc) });
       return plain(doc);
     },
     async listOrders(filters) {
@@ -362,9 +405,9 @@ export async function createMongoRepository(): Promise<Repository> {
       if (filters?.paymentStatus) q.paymentStatus = { $in: filters.paymentStatus.split(",") };
       if (filters?.fulfillmentType) q.fulfillmentType = filters.fulfillmentType;
       if (filters?.dateFrom || filters?.dateTo) {
-        const range: Record<string, string> = {};
-        if (filters.dateFrom) range.$gte = filters.dateFrom;
-        if (filters.dateTo) range.$lte = filters.dateTo;
+        const range: Record<string, Date> = {};
+        if (filters.dateFrom) range.$gte = new Date(filters.dateFrom);
+        if (filters.dateTo) range.$lte = new Date(filters.dateTo);
         q.createdAt = range;
       }
       if (filters?.search) {
@@ -442,7 +485,7 @@ export async function createMongoRepository(): Promise<Repository> {
       return found ? plain(found) : null;
     },
     async updateWhatsAppLog(doc) {
-      await WhatsAppMessageLogModel.updateOne({ _id: doc._id }, { $set: doc });
+      await WhatsAppMessageLogModel.updateOne({ _id: doc._id }, { $set: stripTimestamps(doc) });
       return plain(doc);
     },
     async listWhatsAppLogs(orderId, limit = 200) {
