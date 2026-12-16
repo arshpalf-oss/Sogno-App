@@ -1,0 +1,485 @@
+import { generateId } from "../utils";
+import { connectMongo } from "./mongoose";
+import {
+  AddressModel,
+  AdminAuditLogModel,
+  AdminUserModel,
+  CategoryModel,
+  CouponModel,
+  CouponRedemptionModel,
+  CustomerModel,
+  DeliveryAssignmentModel,
+  DeliveryConfigurationModel,
+  DeliverySlotModel,
+  DeliveryZoneModel,
+  InventoryModel,
+  NotificationModel,
+  OrderEventModel,
+  OrderModel,
+  PaymentProofModel,
+  PaymentRecordModel,
+  ProductModel,
+  ProductVariantModel,
+  StaffUserModel,
+  StoreSettingsModel,
+  SupportTicketModel,
+  WhatsAppMessageLogModel,
+} from "./models";
+import type { Repository } from "./repository";
+import { buildSeedData } from "./seed-data";
+
+function plain<T>(doc: T): T {
+  return JSON.parse(JSON.stringify(doc)) as T;
+}
+
+export async function createMongoRepository(): Promise<Repository> {
+  await connectMongo();
+
+  return {
+    driver: "mongo",
+
+    async getStoreSettings() {
+      const found = await StoreSettingsModel.findOne({ key: "default" }).lean();
+      if (found) return plain(found);
+      const seed = buildSeedData();
+      await StoreSettingsModel.updateOne(
+        { key: "default" },
+        { $setOnInsert: seed.storeSettings },
+        { upsert: true }
+      );
+      return plain(seed.storeSettings);
+    },
+    async saveStoreSettings(doc) {
+      await StoreSettingsModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+    async getDeliveryConfig() {
+      const found = await DeliveryConfigurationModel.findOne({ key: "default" }).lean();
+      if (found) return plain(found);
+      const seed = buildSeedData();
+      await DeliveryConfigurationModel.updateOne(
+        { key: "default" },
+        { $setOnInsert: seed.deliveryConfig },
+        { upsert: true }
+      );
+      return plain(seed.deliveryConfig);
+    },
+    async saveDeliveryConfig(doc) {
+      await DeliveryConfigurationModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+    async listDeliveryZones() {
+      return plain(await DeliveryZoneModel.find().lean());
+    },
+    async upsertDeliveryZone(doc) {
+      await DeliveryZoneModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+    async deleteDeliveryZone(id) {
+      await DeliveryZoneModel.deleteOne({ _id: id });
+    },
+    async listDeliverySlots() {
+      return plain(await DeliverySlotModel.find().sort({ sortOrder: 1 }).lean());
+    },
+    async upsertDeliverySlot(doc) {
+      await DeliverySlotModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+    async deleteDeliverySlot(id) {
+      await DeliverySlotModel.deleteOne({ _id: id });
+    },
+    async atomicReserveSlot(slotId, dateKey) {
+      const field = `bookedByDate.${dateKey}`;
+      const res = await DeliverySlotModel.findOneAndUpdate(
+        {
+          _id: slotId,
+          isActive: true,
+          blackoutDates: { $ne: dateKey },
+          $expr: {
+            $lt: [{ $ifNull: [`$bookedByDate.${dateKey}`, 0] }, "$maxOrders"],
+          },
+        },
+        { $inc: { [field]: 1 } },
+        { new: true }
+      ).lean();
+      return Boolean(res);
+    },
+    async atomicReleaseSlot(slotId, dateKey) {
+      const field = `bookedByDate.${dateKey}`;
+      await DeliverySlotModel.updateOne(
+        { _id: slotId, [field]: { $gt: 0 } },
+        { $inc: { [field]: -1 } }
+      );
+    },
+
+    async findAdminByEmail(email) {
+      const found = await AdminUserModel.findOne({ email: email.toLowerCase() }).lean();
+      return found ? plain(found) : null;
+    },
+    async findAdminById(id) {
+      const found = await AdminUserModel.findById(id).lean();
+      return found ? plain(found) : null;
+    },
+    async listAdminUsers() {
+      return plain(await AdminUserModel.find().lean());
+    },
+    async upsertAdminUser(doc) {
+      await AdminUserModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+    async findStaffByEmail(email) {
+      const found = await StaffUserModel.findOne({ email: email.toLowerCase() }).lean();
+      return found ? plain(found) : null;
+    },
+    async findStaffById(id) {
+      const found = await StaffUserModel.findById(id).lean();
+      return found ? plain(found) : null;
+    },
+    async listStaffUsers() {
+      return plain(await StaffUserModel.find().lean());
+    },
+    async upsertStaffUser(doc) {
+      await StaffUserModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+
+    async findCustomerByPhone(normalizedPhone) {
+      const found = await CustomerModel.findOne({ normalizedPhone }).lean();
+      return found ? plain(found) : null;
+    },
+    async upsertCustomer(doc) {
+      await CustomerModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+    async listCustomers() {
+      return plain(await CustomerModel.find().sort({ lastOrderAt: -1 }).lean());
+    },
+    async upsertAddress(doc) {
+      await AddressModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+
+    async listCategories() {
+      return plain(await CategoryModel.find().sort({ sortOrder: 1 }).lean());
+    },
+    async upsertCategory(doc) {
+      await CategoryModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+    async deleteCategory(id) {
+      await CategoryModel.deleteOne({ _id: id });
+    },
+    async listProducts() {
+      return plain(await ProductModel.find().sort({ sortOrder: 1 }).lean());
+    },
+    async findProductById(id) {
+      const found = await ProductModel.findById(id).lean();
+      return found ? plain(found) : null;
+    },
+    async upsertProduct(doc) {
+      await ProductModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+    async listVariants(productId) {
+      const filter = productId ? { productId } : {};
+      return plain(await ProductVariantModel.find(filter).sort({ sortOrder: 1 }).lean());
+    },
+    async findVariantById(id) {
+      const found = await ProductVariantModel.findById(id).lean();
+      return found ? plain(found) : null;
+    },
+    async upsertVariant(doc) {
+      await ProductVariantModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+    async listInventory(dateKey) {
+      const filter = dateKey ? { dateKey } : {};
+      return plain(await InventoryModel.find(filter).lean());
+    },
+    async getOrInitInventory(params) {
+      const key = `${params.productId}:${params.variantId}:${params.scope}:${params.dateKey}:${params.slotId}`;
+      const doc = {
+        _id: generateId("inv"),
+        key,
+        productId: params.productId,
+        variantId: params.variantId,
+        scope: params.scope,
+        dateKey: params.dateKey,
+        slotId: params.slotId,
+        totalCapacity: params.defaultCapacity,
+        reservedCount: 0,
+        committedCount: 0,
+        lowStockThreshold: 4,
+        updatedAt: new Date().toISOString(),
+      };
+      const found = await InventoryModel.findOneAndUpdate(
+        { key },
+        { $setOnInsert: doc },
+        { upsert: true, new: true }
+      ).lean();
+      return plain(found);
+    },
+    async upsertInventory(doc) {
+      await InventoryModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+    async atomicReserveInventory(key, quantity) {
+      const res = await InventoryModel.findOneAndUpdate(
+        {
+          key,
+          $or: [
+            { totalCapacity: null },
+            {
+              $expr: {
+                $gte: [
+                  { $subtract: ["$totalCapacity", { $add: ["$reservedCount", "$committedCount"] }] },
+                  quantity,
+                ],
+              },
+            },
+          ],
+        },
+        { $inc: { reservedCount: quantity } },
+        { new: true }
+      ).lean();
+      return Boolean(res);
+    },
+    async atomicReleaseReservedInventory(key, quantity) {
+      await InventoryModel.updateOne(
+        { key, reservedCount: { $gte: quantity } },
+        { $inc: { reservedCount: -quantity } }
+      );
+    },
+    async atomicCommitReservedInventory(key, quantity) {
+      await InventoryModel.updateOne(
+        { key, reservedCount: { $gte: quantity } },
+        { $inc: { reservedCount: -quantity, committedCount: quantity } }
+      );
+    },
+    async atomicCommitDirectInventory(key, quantity) {
+      const res = await InventoryModel.findOneAndUpdate(
+        {
+          key,
+          $or: [
+            { totalCapacity: null },
+            {
+              $expr: {
+                $gte: [
+                  { $subtract: ["$totalCapacity", { $add: ["$reservedCount", "$committedCount"] }] },
+                  quantity,
+                ],
+              },
+            },
+          ],
+        },
+        { $inc: { committedCount: quantity } },
+        { new: true }
+      ).lean();
+      return Boolean(res);
+    },
+    async atomicReleaseCommittedInventory(key, quantity) {
+      await InventoryModel.updateOne(
+        { key, committedCount: { $gte: quantity } },
+        { $inc: { committedCount: -quantity } }
+      );
+    },
+
+    async listCoupons() {
+      return plain(await CouponModel.find().lean());
+    },
+    async findCouponByCode(code) {
+      const found = await CouponModel.findOne({ code: code.trim().toUpperCase() }).lean();
+      return found ? plain(found) : null;
+    },
+    async upsertCoupon(doc) {
+      await CouponModel.updateOne({ _id: doc._id }, { $set: doc }, { upsert: true });
+      return plain(doc);
+    },
+    async countCustomerCouponRedemptions(couponId, normalizedPhone) {
+      return CouponRedemptionModel.countDocuments({
+        couponId,
+        normalizedPhone,
+        released: false,
+      });
+    },
+    async atomicIncrementCouponUsed(couponId) {
+      const res = await CouponModel.findOneAndUpdate(
+        {
+          _id: couponId,
+          isActive: true,
+          $or: [{ usageLimit: null }, { $expr: { $lt: ["$usedCount", "$usageLimit"] } }],
+        },
+        { $inc: { usedCount: 1 } },
+        { new: true }
+      ).lean();
+      return Boolean(res);
+    },
+    async atomicDecrementCouponUsed(couponId) {
+      await CouponModel.updateOne(
+        { _id: couponId, usedCount: { $gt: 0 } },
+        { $inc: { usedCount: -1 } }
+      );
+    },
+    async createCouponRedemption(doc) {
+      await CouponRedemptionModel.create(doc);
+    },
+    async releaseCouponRedemptionByOrder(orderId) {
+      const res = await CouponRedemptionModel.findOneAndUpdate(
+        { orderId, released: false },
+        { $set: { released: true } },
+        { new: true }
+      ).lean();
+      return res ? plain(res) : null;
+    },
+    async listCouponRedemptions(couponId) {
+      const filter = couponId ? { couponId } : {};
+      return plain(await CouponRedemptionModel.find(filter).lean());
+    },
+
+    async createOrder(doc) {
+      const created = await OrderModel.create(doc);
+      return plain(created.toObject());
+    },
+    async findOrderById(id) {
+      const found = await OrderModel.findById(id).lean();
+      return found ? plain(found) : null;
+    },
+    async findOrderByNumber(orderNumber) {
+      const found = await OrderModel.findOne({ orderNumber: orderNumber.trim().toUpperCase() }).lean();
+      return found ? plain(found) : null;
+    },
+    async findOrderByIdempotencyKey(key) {
+      const found = await OrderModel.findOne({ idempotencyKey: key }).lean();
+      return found ? plain(found) : null;
+    },
+    async updateOrder(doc) {
+      await OrderModel.updateOne({ _id: doc._id }, { $set: doc });
+      return plain(doc);
+    },
+    async listOrders(filters) {
+      const q: Record<string, unknown> = {};
+      if (filters?.orderStatus) q.orderStatus = { $in: filters.orderStatus.split(",") };
+      if (filters?.paymentStatus) q.paymentStatus = { $in: filters.paymentStatus.split(",") };
+      if (filters?.fulfillmentType) q.fulfillmentType = filters.fulfillmentType;
+      if (filters?.dateFrom || filters?.dateTo) {
+        const range: Record<string, string> = {};
+        if (filters.dateFrom) range.$gte = filters.dateFrom;
+        if (filters.dateTo) range.$lte = filters.dateTo;
+        q.createdAt = range;
+      }
+      if (filters?.search) {
+        const rx = new RegExp(filters.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+        q.$or = [
+          { orderNumber: rx },
+          { "customerSnapshot.name": rx },
+          { "customerSnapshot.phone": rx },
+          { "addressSnapshot.locality": rx },
+          { latestUtrNumber: rx },
+        ];
+      }
+      const query = OrderModel.find(q).sort({ createdAt: -1 });
+      if (filters?.limit) query.limit(filters.limit);
+      return plain(await query.lean());
+    },
+    async listOrdersByPhone(normalizedPhone) {
+      return plain(
+        await OrderModel.find({ "customerSnapshot.phone": normalizedPhone })
+          .sort({ createdAt: -1 })
+          .lean()
+      );
+    },
+
+    async createPaymentRecord(doc) {
+      await PaymentRecordModel.create(doc);
+      return plain(doc);
+    },
+    async listPaymentRecords(orderId) {
+      const filter = orderId ? { orderId } : {};
+      return plain(await PaymentRecordModel.find(filter).sort({ createdAt: -1 }).lean());
+    },
+    async createPaymentProof(doc) {
+      await PaymentProofModel.create(doc);
+      return plain(doc);
+    },
+    async findPaymentProofById(id) {
+      const found = await PaymentProofModel.findById(id).lean();
+      return found ? plain(found) : null;
+    },
+    async listPaymentProofsByOrder(orderId) {
+      return plain(
+        await PaymentProofModel.find({ orderId }).sort({ uploadedAt: -1 }).lean()
+      );
+    },
+
+    async createOrderEvent(doc) {
+      await OrderEventModel.create(doc);
+      return plain(doc);
+    },
+    async listOrderEvents(orderId) {
+      return plain(await OrderEventModel.find({ orderId }).sort({ createdAt: 1 }).lean());
+    },
+    async createDeliveryAssignment(doc) {
+      await DeliveryAssignmentModel.create(doc);
+      return plain(doc);
+    },
+    async listDeliveryAssignments(orderId) {
+      const filter = orderId ? { orderId } : {};
+      return plain(
+        await DeliveryAssignmentModel.find(filter).sort({ assignedAt: -1 }).lean()
+      );
+    },
+
+    async createWhatsAppLog(doc) {
+      await WhatsAppMessageLogModel.create(doc);
+      return plain(doc);
+    },
+    async findWhatsAppLogByProviderId(providerMessageId) {
+      const found = await WhatsAppMessageLogModel.findOne({ providerMessageId }).lean();
+      return found ? plain(found) : null;
+    },
+    async findWhatsAppLogByWebhookEventId(webhookEventId) {
+      const found = await WhatsAppMessageLogModel.findOne({ webhookEventId }).lean();
+      return found ? plain(found) : null;
+    },
+    async updateWhatsAppLog(doc) {
+      await WhatsAppMessageLogModel.updateOne({ _id: doc._id }, { $set: doc });
+      return plain(doc);
+    },
+    async listWhatsAppLogs(orderId, limit = 200) {
+      const filter = orderId ? { orderId } : {};
+      return plain(
+        await WhatsAppMessageLogModel.find(filter)
+          .sort({ createdAt: -1 })
+          .limit(limit)
+          .lean()
+      );
+    },
+
+    async createAuditLog(doc) {
+      await AdminAuditLogModel.create(doc);
+      return plain(doc);
+    },
+    async listAuditLogs(limit = 300) {
+      return plain(await AdminAuditLogModel.find().sort({ createdAt: -1 }).limit(limit).lean());
+    },
+
+    async createNotification(doc) {
+      await NotificationModel.create(doc);
+      return plain(doc);
+    },
+    async listNotifications(limit = 50) {
+      return plain(await NotificationModel.find().sort({ createdAt: -1 }).limit(limit).lean());
+    },
+    async markNotificationRead(id) {
+      await NotificationModel.updateOne({ _id: id }, { $set: { isRead: true } });
+    },
+
+    async createSupportTicket(doc) {
+      await SupportTicketModel.create(doc);
+      return plain(doc);
+    },
+    async listSupportTickets() {
+      return plain(await SupportTicketModel.find().sort({ createdAt: -1 }).lean());
+    },
+  };
+}

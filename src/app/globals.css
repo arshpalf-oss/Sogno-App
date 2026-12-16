@@ -1,0 +1,106 @@
+@import "@fontsource/cormorant-garamond/400.css";
+@import "@fontsource/cormorant-garamond/500.css";
+@import "@fontsource/cormorant-garamond/600.css";
+@import "@fontsource/cormorant-garamond/700.css";
+@import "@fontsource/cormorant-garamond/500-italic.css";
+@import "@fontsource/plus-jakarta-sans/400.css";
+@import "@fontsource/plus-jakarta-sans/500.css";
+@import "@fontsource/plus-jakarta-sans/600.css";
+@import "@fontsource/plus-jakarta-sans/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "tailwindcss";
+
+:root {
+  --bg-cream: #faf6f0;
+  --bg-ivory: #fffdf9;
+  --bg-parchment: #f2eae0;
+  --bg-espresso: #2a1a12;
+  --fg-espresso: #2a1a12;
+  --fg-cocoa: #4e3427;
+  --fg-muted: #725a4e;
+  --accent-cocoa: #3d2418;
+  --accent-gold: #b68b4c;
+  --accent-gold-ink: #805b22;
+  --accent-veg: #1f7a3e;
+  --accent-rust: #a63d2f;
+  --accent-amber: #9b6010;
+  --accent-sage: #266044;
+  --border-warm: #e4d8c7;
+  --border-strong: #cfc0aa;
+}
+
+@theme inline {
+  --color-cream: var(--bg-cream);
+  --color-ivory: var(--bg-ivory);
+  --color-parchment: var(--bg-parchment);
+  --color-espresso: var(--fg-espresso);
+  --color-cocoa: var(--fg-cocoa);
+  --color-muted: var(--fg-muted);
+  --color-gold: var(--accent-gold);
+  --color-gold-ink: var(--accent-gold-ink);
+  --color-veg: var(--accent-veg);
+  --color-rust: var(--accent-rust);
+  --color-amber-warm: var(--accent-amber);
+  --color-sage: var(--accent-sage);
+  --color-border-warm: var(--border-warm);
+  --font-display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--bg-cream);
+  color: var(--fg-espresso);
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-cream);
+  color: var(--fg-espresso);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Accessible focus styles */
+:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+/* Subtle luxury scrollbar hide utility */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Soft card shadows matching warm cream surface */
+.shadow-warm {
+  box-shadow: 0 2px 10px -2px rgba(42, 26, 18, 0.06), 0 1px 3px rgba(42, 26, 18, 0.04);
+}
+.shadow-warm-lg {
+  box-shadow: 0 14px 36px -10px rgba(42, 26, 18, 0.14), 0 4px 12px -4px rgba(42, 26, 18, 0.08);
+}
+
+/* Print styles for packing slip & invoice */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
