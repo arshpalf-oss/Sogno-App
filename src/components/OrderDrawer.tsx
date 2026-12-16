@@ -54,7 +54,7 @@ export function OrderDrawer() {
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"cod" | "upi">("cod");
-  const [receipt, setReceipt] = useState<{upiLink:string;mapUrl:string;whatsappNumber:string} | null>(null);
+  const [receipt, setReceipt] = useState<{upiLink:string;mapUrl:string;whatsappNumber:string;total:number;deliveryFee:number;items:{id:string;name:string;price:number;qty:number}[]} | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
@@ -159,21 +159,25 @@ export function OrderDrawer() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "We could not place this order.");
       setOrderRef(result.id);
-      setReceipt({upiLink:result.upiLink,mapUrl:result.mapUrl,whatsappNumber:result.whatsappNumber});
+      setReceipt({upiLink:result.upiLink,mapUrl:result.mapUrl,whatsappNumber:result.whatsappNumber,total:result.total,deliveryFee:result.deliveryFee,items:result.items});
       setStep("done");
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "Unable to reach ordering service. Please try again.");
     } finally { setIsSubmitting(false); }
   };
 
+  const confirmedTotal = receipt?.total ?? total;
+  const confirmedDelivery = receipt?.deliveryFee ?? delivery;
+  const confirmedItems = receipt?.items ?? items;
+  const businessNumber = (receipt?.whatsappNumber || settings.whatsappNumber || "").replace(/\D/g, "");
   const whatsappMessage = encodeURIComponent(
     [
       `Hi Sogno! I'd like to confirm order ${orderRef}.`,
       "",
-      ...items.map((item) => `• ${item.qty} × ${item.name} — ${inr(item.price * item.qty)}`),
+      ...confirmedItems.map((item) => `• ${item.qty} × ${item.name} — ${inr(item.price * item.qty)}`),
       giftWrap ? "• Gift wrap + handwritten note — ₹99" : "",
-      `Delivery: ${delivery === 0 ? "Free" : inr(delivery)}`,
-      `Total: ${inr(total)}`,
+      `Delivery: ${confirmedDelivery === 0 ? "Free" : inr(confirmedDelivery)}`,
+      `Total: ${inr(confirmedTotal)}`,
       "",
       `Name: ${details.name}`,
       `Phone: ${details.phone}`,
@@ -184,7 +188,6 @@ export function OrderDrawer() {
       .join("\n"),
   );
 
-  const businessNumber = (receipt?.whatsappNumber || settings.whatsappNumber || "").replace(/\D/g, "");
   const suggestions = products.slice(0, 3);
 
   return (
@@ -599,28 +602,20 @@ export function OrderDrawer() {
             <div className="mt-6 rounded-2xl border border-espresso-900/10 bg-cream-100/50 p-4">
               <p className="text-[9.5px] font-bold tracking-[0.16em] text-espresso-400 uppercase">Order summary</p>
               <ul className="mt-2.5 space-y-1.5">
-                {items.map((item) => (
+                {confirmedItems.map((item) => (
                   <li key={item.id} className="flex justify-between gap-3 text-[11.5px] text-espresso-600">
-                    <span>
-                      {item.qty} × {item.name}
-                    </span>
+                    <span>{item.qty} × {item.name}</span>
                     <span>{inr(item.price * item.qty)}</span>
                   </li>
                 ))}
-                {giftWrap && (
-                  <li className="flex justify-between gap-3 text-[11.5px] text-espresso-600">
-                    <span>Gift wrap + note</span>
-                    <span>₹99</span>
-                  </li>
-                )}
                 <li className="flex justify-between gap-3 text-[11.5px] text-espresso-600">
                   <span>Delivery</span>
-                  <span>{delivery === 0 ? "Free" : inr(delivery)}</span>
+                  <span>{confirmedDelivery === 0 ? "Free" : inr(confirmedDelivery)}</span>
                 </li>
               </ul>
               <div className="mt-3 flex justify-between border-t border-espresso-900/10 pt-2.5 text-[13px] font-bold text-espresso-900">
                 <span>Total</span>
-                <span>{inr(total)}</span>
+                <span>{inr(confirmedTotal)}</span>
               </div>
               <p className="mt-3 text-[10px] leading-relaxed text-espresso-400">
                 Delivering to {details.name}, {details.address}, {details.area} — {details.pincode}
@@ -628,7 +623,7 @@ export function OrderDrawer() {
             </div>
 
             <div className="mt-5 space-y-2.5">
-              {paymentMethod === "upi" && receipt?.upiLink && <a href={receipt.upiLink} className="flex h-12 w-full items-center justify-center rounded-full bg-caramel-500 text-sm font-bold text-white">Pay {inr(total)} with UPI app</a>}
+              {paymentMethod === "upi" && receipt?.upiLink && <a href={receipt.upiLink} className="flex h-12 w-full items-center justify-center rounded-full bg-caramel-500 text-sm font-bold text-white">Pay {inr(confirmedTotal)} with UPI app</a>}
               <a href={`/track?order=${encodeURIComponent(orderRef)}`} className="flex h-11 w-full items-center justify-center rounded-full border border-espresso-900/15 text-sm font-semibold">Track order status</a>
               {receipt?.mapUrl && <a href={receipt.mapUrl} target="_blank" rel="noreferrer" className="flex h-10 items-center justify-center text-xs underline">View destination route in Google Maps ↗</a>}
               {businessNumber && <a href={`https://wa.me/${businessNumber}?text=${whatsappMessage}`} target="_blank" rel="noreferrer noopener" className="btn-shine flex h-12 w-full items-center justify-center gap-2 rounded-full bg-espresso-900 text-[12.5px] font-bold text-cream-50 transition-all hover:-translate-y-0.5 hover:bg-espresso-800"><WhatsApp className="h-4 w-4" /> Contact Sogno on WhatsApp</a>}

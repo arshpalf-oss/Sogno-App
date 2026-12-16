@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { categories, products, type Category } from "@/data";
+import { categories, type Category } from "@/data";
+import { useStoreProducts } from "@/store/catalog";
 import { useOrder } from "@/store/order";
 import { useStoreSettings } from "@/store/storeSettings";
 import { cn } from "@/utils/cn";
@@ -10,6 +11,7 @@ export function Products() {
   const [active, setActive] = useState<Category>("all");
   const { add, openOrder } = useOrder();
   const settings = useStoreSettings();
+  const products = useStoreProducts();
 
   const visible = (active === "all" ? products : products.filter((p) => p.category === active)).filter((p) => !settings.outOfStock.includes(p.id));
 
