@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
+build/
+next-env.d.ts
+tsconfig.tsbuildinfo
+
+# Local env files
+.env
+.env*.local
+
+# Local dev / preview storage & uploads (never commit proofs or demo DB!)
+.sogno-uploads/
+.sogno-local-db.json
+.sogno-local-db.json.tmp
+
+# Testing & logs
+coverage/
+*.log
+npm-debug.log*
+.DS_Store
+.vercel
