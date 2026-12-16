@@ -15,5 +15,5 @@ services:
         value: production
       - key: DB_PATH
         value: /var/data/sogno.sqlite
-      - key: ADMIN_PASSWORD_HASH
+      - key: ADMIN_PASSWORD
         sync: false
