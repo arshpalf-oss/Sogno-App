@@ -53,11 +53,19 @@ export function OrderDrawer() {
   const [orderRef, setOrderRef] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [fallbackUrl, setFallbackUrl] = useState("");
+  const [configuredWhatsApp, setConfiguredWhatsApp] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"cod" | "upi">("cod");
   const [receipt, setReceipt] = useState<{upiLink:string;mapUrl:string;whatsappNumber:string;total:number;deliveryFee:number;items:{id:string;name:string;price:number;qty:number}[]} | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    fetch("/api/config").then((response) => response.ok ? response.json() : null).then((config) => {
+      if (config?.whatsappNumber) setConfiguredWhatsApp(String(config.whatsappNumber).replace(/\D/g, ""));
+    }).catch(() => undefined);
+  }, []);
 
   const itemsTotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
   const freeAt = settings.freeDeliveryMinimum;
@@ -135,6 +143,7 @@ export function OrderDrawer() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitError("");
+    setFallbackUrl("");
     const next: Partial<Record<keyof Details, string>> = {};
     if (details.name.trim().length < 2) next.name = "Please tell us who to address this to.";
     if (!/^[6-9]\d{9}$/.test(details.phone.replace(/\s/g, ""))) next.phone = "Enter a valid 10-digit mobile number.";
@@ -162,14 +171,32 @@ export function OrderDrawer() {
       setReceipt({upiLink:result.upiLink,mapUrl:result.mapUrl,whatsappNumber:result.whatsappNumber,total:result.total,deliveryFee:result.deliveryFee,items:result.items});
       setStep("done");
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Unable to reach ordering service. Please try again.");
+      const number = (configuredWhatsApp || settings.whatsappNumber || "").replace(/\D/g, "");
+      if (number) {
+        const manualMessage = encodeURIComponent([
+          "Hi Sogno, I want to place this delivery order.",
+          ...items.map((item) => `${item.qty} x ${item.name} - ${inr(item.price * item.qty)}`),
+          giftWrap ? "Gift wrap + note - Rs 99" : "",
+          `Delivery: ${delivery === 0 ? "Free" : inr(delivery)}`,
+          `Estimated total: ${inr(total)}`,
+          `Name: ${details.name}`,
+          `Phone: ${details.phone}`,
+          `Address: ${details.address}, ${details.area}, ${details.pincode}`,
+          details.note ? `Instructions: ${details.note}` : "",
+          `Payment preference: ${paymentMethod === "cod" ? "Cash on delivery" : "UPI (please send payment instructions)"}`,
+        ].filter(Boolean).join("\n"));
+        setFallbackUrl(`https://wa.me/${number}?text=${manualMessage}`);
+        setSubmitError("Online order service is unavailable. The order is NOT placed until you send this request on WhatsApp and the team confirms it.");
+      } else {
+        setSubmitError(error instanceof Error ? `${error.message} Set SOGNO_WHATSAPP_NUMBER in Vercel to enable WhatsApp order requests.` : "Order service is unavailable. Please contact the business directly.");
+      }
     } finally { setIsSubmitting(false); }
   };
 
   const confirmedTotal = receipt?.total ?? total;
   const confirmedDelivery = receipt?.deliveryFee ?? delivery;
   const confirmedItems = receipt?.items ?? items;
-  const businessNumber = (receipt?.whatsappNumber || settings.whatsappNumber || "").replace(/\D/g, "");
+  const businessNumber = (receipt?.whatsappNumber || settings.whatsappNumber || configuredWhatsApp || "").replace(/\D/g, "");
   const whatsappMessage = encodeURIComponent(
     [
       `Hi Sogno! I'd like to confirm order ${orderRef}.`,
@@ -575,6 +602,7 @@ export function OrderDrawer() {
                 <span className="font-display text-[22px] text-espresso-900">{inr(total)}</span>
               </div>
               {submitError && <p role="alert" className="mb-2 text-sm text-red-700">{submitError}</p>}
+              {fallbackUrl && <a href={fallbackUrl} target="_blank" rel="noreferrer noopener" className="mb-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#25D366] text-sm font-bold text-white">Continue order in WhatsApp</a>}
               <Button type="submit" full size="lg" disabled={isSubmitting}>
                 {isSubmitting ? "Sending order…" : "Place order · pay on delivery"} <ArrowRight className="h-4 w-4" />
               </Button>

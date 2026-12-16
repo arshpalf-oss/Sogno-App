@@ -22,6 +22,10 @@ The Vercel deployment uses serverless API functions and a Neon Postgres database
 3. Redeploy the Vercel project from `main`. On the first API request, the function creates the tables and seeds the initial catalog. Orders, products, settings, tracking events, and sessions are stored in Postgres.
 4. Visit `https://YOUR-DOMAIN/admin`, sign in, verify the catalog and settings, and place a test order before launch.
 
+### WhatsApp-only fallback (no database)
+
+If you do not want a database, skip the Neon setup and set `SOGNO_WHATSAPP_NUMBER` in Vercel to the business WhatsApp number in international digits (for India, start with `91`; do not include `+`, spaces, or punctuation). The storefront still displays its built-in menu. If online order creation is unavailable, checkout prepares the customer's order message and opens WhatsApp. Staff must receive the sent message, confirm the order, check stock, arrange delivery, and verify payment manually. A WhatsApp message is not automatically a placed order. Without a database, `/admin` inventory editing, durable order history, shared tracking/status updates and server-side saved settings are unavailable.
+
 The Express/SQLite server remains available for self-hosting, but is not required for Vercel. Do not configure `SOGNO_API_URL` for the Vercel-native mode.
 
 ## Current operational features
