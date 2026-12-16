@@ -35,7 +35,7 @@ export function SetupRequiredScreen() {
               <li>CRON_SECRET=&lt;random string&gt;</li>
             </ul>
             <p className="text-[11px] text-[#725A4E]">
-              Then run <code className="font-mono">npm run seed</code> with custom admin credentials and configure cloud storage (<code className="font-mono">STORAGE_PROVIDER=vercel_blob</code> or <code className="font-mono">cloudinary</code>).
+              Then run <code className="font-mono">npm run seed</code> with custom admin credentials and configure cloud storage (<code className="font-mono">STORAGE_PROVIDER=vercel-blob</code> or <code className="font-mono">cloudinary</code>).
             </p>
           </div>
 

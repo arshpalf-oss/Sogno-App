@@ -108,7 +108,7 @@ npm run build         # Production Next.js build (all 76 routes)
 1. Provision a **MongoDB Atlas** cluster and set `MONGODB_URI`.
 2. Configure all required secrets from `.env.example` in Vercel Project Settings:
    - `SESSION_SECRET`, `TRACKING_TOKEN_SECRET`, `MEDIA_SIGNING_SECRET`, `CRON_SECRET`
-   - Storage: `STORAGE_PROVIDER=vercel_blob` + `BLOB_READ_WRITE_TOKEN` (or `cloudinary` + Cloudinary credentials)
+   - Storage: `STORAGE_PROVIDER=vercel-blob` + `BLOB_READ_WRITE_TOKEN` (or `cloudinary` + Cloudinary credentials)
    - WhatsApp (when approved): `WHATSAPP_PROVIDER=meta`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`
    - Email alerts (optional): `EMAIL_PROVIDER=resend` + `RESEND_API_KEY` + `ALERT_EMAIL_TO`
 3. Deploy to Vercel. `vercel.json` configures a **Vercel Hobby-compatible** daily fallback cron (`0 0 * * *` on `/api/cron/expire-orders`), because Hobby plans reject sub-daily cron expressions.
