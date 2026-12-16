@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { categories, products, type Category } from "@/data";
 import { useOrder } from "@/store/order";
+import { useStoreSettings } from "@/store/storeSettings";
 import { cn } from "@/utils/cn";
 import { ArrowRight, Plus, Sparkle } from "./Icons";
 import { Button, Reveal, SectionLabel, inr } from "./ui";
@@ -8,8 +9,9 @@ import { Button, Reveal, SectionLabel, inr } from "./ui";
 export function Products() {
   const [active, setActive] = useState<Category>("all");
   const { add, openOrder } = useOrder();
+  const settings = useStoreSettings();
 
-  const visible = active === "all" ? products : products.filter((p) => p.category === active);
+  const visible = (active === "all" ? products : products.filter((p) => p.category === active)).filter((p) => !settings.outOfStock.includes(p.id));
 
   return (
     <section id="menu" aria-labelledby="menu-heading" className="relative overflow-hidden bg-cream-100/70 py-20 sm:py-24 lg:py-28">

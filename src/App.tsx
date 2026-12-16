@@ -1,4 +1,5 @@
 import { OrderProvider } from "@/store/order";
+import { Admin } from "@/components/Admin";
 import { AnnouncementBar, MobileOrderBar, Navbar } from "@/components/Navbar";
 import { Hero } from "@/components/Hero";
 import { SocialProof } from "@/components/SocialProof";
@@ -15,6 +16,7 @@ import { Footer } from "@/components/Footer";
 import { OrderDrawer } from "@/components/OrderDrawer";
 
 export default function App() {
+  if (window.location.pathname.replace(/\/$/, "") === "/admin") return <Admin />;
   return (
     <OrderProvider>
       <a

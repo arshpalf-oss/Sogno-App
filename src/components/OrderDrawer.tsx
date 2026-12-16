@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { products, deliveryAreas } from "@/data";
-import { deliveryMeta, useOrder } from "@/store/order";
+import { useOrder } from "@/store/order";
+import { useStoreSettings } from "@/store/storeSettings";
 import { cn } from "@/utils/cn";
 import {
   ArrowRight,
@@ -33,6 +34,7 @@ const emptyDetails: Details = { name: "", phone: "", area: "", address: "", pinc
 const DELIVERY_FEE = 79;
 
 export function OrderDrawer() {
+  const settings = useStoreSettings();
   const {
     items,
     isOpen,
@@ -54,10 +56,11 @@ export function OrderDrawer() {
   const firstFieldRef = useRef<HTMLInputElement>(null);
 
   const itemsTotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const delivery = itemsTotal === 0 || itemsTotal >= deliveryMeta.freeAt ? 0 : DELIVERY_FEE;
+  const freeAt = settings.freeDeliveryMinimum;
+  const delivery = itemsTotal === 0 || itemsTotal >= freeAt ? 0 : settings.deliveryFee ?? DELIVERY_FEE;
   const total = subtotal + delivery;
-  const remaining = Math.max(0, deliveryMeta.freeAt - itemsTotal);
-  const progress = Math.min(100, (itemsTotal / deliveryMeta.freeAt) * 100);
+  const remaining = Math.max(0, freeAt - itemsTotal);
+  const progress = freeAt ? Math.min(100, (itemsTotal / freeAt) * 100) : 100;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -133,6 +136,11 @@ export function OrderDrawer() {
     if (!details.area) next.area = "Choose your delivery area.";
     if (details.address.trim().length < 8) next.address = "A little more detail helps our rider.";
     if (!/^\d{6}$/.test(details.pincode)) next.pincode = "Enter a valid 6-digit pincode.";
+    else if (!settings.serviceablePincodes.includes(details.pincode)) next.pincode = "Sorry, home delivery is not available at this PIN code yet.";
+    if (!settings.open) next.name = "Online ordering is currently paused. Please try again later.";
+    if (!settings.deliveryEnabled) next.pincode = "Home delivery is currently unavailable.";
+    const unavailable = items.find((item) => settings.outOfStock.includes(item.id));
+    if (unavailable) next.name = `${unavailable.name} just sold out. Remove it to continue.`;
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
