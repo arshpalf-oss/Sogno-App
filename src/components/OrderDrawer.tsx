@@ -51,6 +51,8 @@ export function OrderDrawer() {
   const [details, setDetails] = useState<Details>(emptyDetails);
   const [errors, setErrors] = useState<Partial<Record<keyof Details, string>>>({});
   const [orderRef, setOrderRef] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
@@ -128,8 +130,9 @@ export function OrderDrawer() {
     setErrors((prev) => ({ ...prev, [key]: undefined }));
   };
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setSubmitError("");
     const next: Partial<Record<keyof Details, string>> = {};
     if (details.name.trim().length < 2) next.name = "Please tell us who to address this to.";
     if (!/^[6-9]\d{9}$/.test(details.phone.replace(/\s/g, ""))) next.phone = "Enter a valid 10-digit mobile number.";
@@ -144,9 +147,20 @@ export function OrderDrawer() {
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
-    const ref = `SNG-${Math.floor(100000 + Math.random() * 900000)}`;
-    setOrderRef(ref);
-    setStep("done");
+    setIsSubmitting(true);
+    try {
+      const response = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customer: details.name, phone: details.phone, address: details.address, area: details.area, pincode: details.pincode, note: details.note, items: items.map((item) => ({ id: item.id, qty: item.qty })), paymentMethod: "cod" }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "We could not place this order.");
+      setOrderRef(result.id);
+      setStep("done");
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "Unable to reach ordering service. Please try again.");
+    } finally { setIsSubmitting(false); }
   };
 
   const whatsappMessage = encodeURIComponent(
@@ -548,8 +562,9 @@ export function OrderDrawer() {
                 </span>
                 <span className="font-display text-[22px] text-espresso-900">{inr(total)}</span>
               </div>
-              <Button type="submit" full size="lg">
-                Confirm order request <ArrowRight className="h-4 w-4" />
+              {submitError && <p role="alert" className="mb-2 text-sm text-red-700">{submitError}</p>}
+              <Button type="submit" full size="lg" disabled={isSubmitting}>
+                {isSubmitting ? "Sending order…" : "Place order · pay on delivery"} <ArrowRight className="h-4 w-4" />
               </Button>
               <p className="mt-2.5 text-center text-[9.5px] text-espresso-400">
                 No payment now. Pay on delivery or via UPI after confirmation.
