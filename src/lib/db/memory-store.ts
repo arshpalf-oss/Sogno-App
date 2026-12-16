@@ -89,12 +89,14 @@ export async function createMemoryRepository(options?: {
   includeSampleOrders?: boolean;
 }): Promise<Repository> {
   const isTest = process.env.NODE_ENV === "test";
+  const isVercel = Boolean(process.env.VERCEL);
   const persist = options?.persist ?? !isTest;
   const includeSampleOrders = options?.includeSampleOrders ?? !isTest;
-  const dbPath = path.resolve(
-    process.cwd(),
-    getEnv("SOGNO_DEMO_DB_PATH", ".sogno-local-db.json")
-  );
+  const defaultDbPath = isVercel
+    ? path.join("/tmp", "sogno-local-db.json")
+    : path.resolve(process.cwd(), ".sogno-local-db.json");
+  const explicitDbPath = getEnv("SOGNO_DEMO_DB_PATH");
+  const dbPath = explicitDbPath ? path.resolve(process.cwd(), explicitDbPath) : defaultDbPath;
 
   let state: MemoryDbState;
 
@@ -107,15 +109,24 @@ export async function createMemoryRepository(options?: {
   } else {
     state = buildInitialState(includeSampleOrders);
     if (persist) {
-      fs.writeFileSync(dbPath, JSON.stringify(state, null, 2), "utf8");
+      try {
+        fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+        fs.writeFileSync(dbPath, JSON.stringify(state, null, 2), "utf8");
+      } catch {
+        // Read-only filesystem (e.g. serverless fallback): keep running in memory
+      }
     }
   }
 
   function flush(): void {
     if (!persist) return;
-    const tmp = `${dbPath}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(state, null, 2), "utf8");
-    fs.renameSync(tmp, dbPath);
+    try {
+      const tmp = `${dbPath}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(state, null, 2), "utf8");
+      fs.renameSync(tmp, dbPath);
+    } catch {
+      // Read-only filesystem (e.g. serverless fallback): keep in-memory state alive
+    }
   }
 
   function upsertById<T extends { _id: string }>(arr: T[], doc: T): T {
