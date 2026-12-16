@@ -53,13 +53,15 @@ export function OrderDrawer() {
   const [orderRef, setOrderRef] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<"cod" | "upi">("cod");
+  const [receipt, setReceipt] = useState<{upiLink:string;mapUrl:string;whatsappNumber:string} | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
 
   const itemsTotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
   const freeAt = settings.freeDeliveryMinimum;
-  const delivery = itemsTotal === 0 || itemsTotal >= freeAt ? 0 : settings.deliveryFee ?? DELIVERY_FEE;
+  const delivery = itemsTotal === 0 || itemsTotal >= freeAt ? 0 : settings.pincodeDeliveryFees?.[details.pincode] ?? settings.deliveryFee ?? DELIVERY_FEE;
   const total = subtotal + delivery;
   const remaining = Math.max(0, freeAt - itemsTotal);
   const progress = freeAt ? Math.min(100, (itemsTotal / freeAt) * 100) : 100;
@@ -152,11 +154,12 @@ export function OrderDrawer() {
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customer: details.name, phone: details.phone, address: details.address, area: details.area, pincode: details.pincode, note: details.note, items: items.map((item) => ({ id: item.id, qty: item.qty })), paymentMethod: "cod" }),
+        body: JSON.stringify({ customer: details.name, phone: details.phone, address: details.address, area: details.area, pincode: details.pincode, note: details.note, giftWrap, items: items.map((item) => ({ id: item.id, qty: item.qty })), paymentMethod }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "We could not place this order.");
       setOrderRef(result.id);
+      setReceipt({upiLink:result.upiLink,mapUrl:result.mapUrl,whatsappNumber:result.whatsappNumber});
       setStep("done");
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "Unable to reach ordering service. Please try again.");
@@ -181,6 +184,7 @@ export function OrderDrawer() {
       .join("\n"),
   );
 
+  const businessNumber = (receipt?.whatsappNumber || settings.whatsappNumber || "").replace(/\D/g, "");
   const suggestions = products.slice(0, 3);
 
   return (
@@ -544,6 +548,11 @@ export function OrderDrawer() {
                 />
               </div>
 
+              <fieldset className="mt-5 rounded-2xl border border-espresso-900/10 bg-white p-4">
+                <legend className="px-1 text-[10px] font-bold tracking-[0.13em] text-espresso-500 uppercase">Payment</legend>
+                <label className="flex items-center gap-3 py-1 text-sm"><input type="radio" name="payment" checked={paymentMethod === "cod"} onChange={() => setPaymentMethod("cod")} /> Cash on delivery</label>
+                {settings.upiId && <label className="flex items-center gap-3 py-1 text-sm"><input type="radio" name="payment" checked={paymentMethod === "upi"} onChange={() => setPaymentMethod("upi")} /> Pay by UPI (staff verifies payment)</label>}
+              </fieldset>
               <div className="mt-4 rounded-2xl border border-espresso-900/10 bg-cream-100/60 p-3.5">
                 <p className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.13em] text-espresso-500 uppercase">
                   <MapPin className="h-3.5 w-3.5 text-caramel-600" /> Same-day cut-off 5 PM
@@ -567,7 +576,7 @@ export function OrderDrawer() {
                 {isSubmitting ? "Sending order…" : "Place order · pay on delivery"} <ArrowRight className="h-4 w-4" />
               </Button>
               <p className="mt-2.5 text-center text-[9.5px] text-espresso-400">
-                No payment now. Pay on delivery or via UPI after confirmation.
+                {paymentMethod === "cod" ? "Pay cash to the delivery partner when your order arrives." : "Your order will be held for UPI payment; staff confirms receipt against the bank statement."}
               </p>
             </footer>
           </form>
@@ -583,8 +592,7 @@ export function OrderDrawer() {
               <h3 className="mt-5 font-display text-[26px] text-espresso-900">Your box is reserved.</h3>
               <p className="mt-2 max-w-xs text-[12.5px] leading-relaxed text-espresso-500">
                 Order <span className="font-bold text-espresso-900">{orderRef}</span> is with our
-                atelier. We&rsquo;ll WhatsApp {details.phone || "you"} within 15 minutes to confirm
-                the batch and delivery slot.
+                atelier. Track live order updates with your reference and mobile number. Estimated arrival is about {settings.prepMinutes + settings.deliveryMinutes} minutes.
               </p>
             </div>
 
@@ -620,14 +628,10 @@ export function OrderDrawer() {
             </div>
 
             <div className="mt-5 space-y-2.5">
-              <a
-                href={`https://wa.me/919876543210?text=${whatsappMessage}`}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="btn-shine flex h-12 w-full items-center justify-center gap-2 rounded-full bg-espresso-900 text-[12.5px] font-bold text-cream-50 transition-all hover:-translate-y-0.5 hover:bg-espresso-800"
-              >
-                <WhatsApp className="h-4 w-4" /> Send confirmation on WhatsApp
-              </a>
+              {paymentMethod === "upi" && receipt?.upiLink && <a href={receipt.upiLink} className="flex h-12 w-full items-center justify-center rounded-full bg-caramel-500 text-sm font-bold text-white">Pay {inr(total)} with UPI app</a>}
+              <a href={`/track?order=${encodeURIComponent(orderRef)}`} className="flex h-11 w-full items-center justify-center rounded-full border border-espresso-900/15 text-sm font-semibold">Track order status</a>
+              {receipt?.mapUrl && <a href={receipt.mapUrl} target="_blank" rel="noreferrer" className="flex h-10 items-center justify-center text-xs underline">View destination route in Google Maps ↗</a>}
+              {businessNumber && <a href={`https://wa.me/${businessNumber}?text=${whatsappMessage}`} target="_blank" rel="noreferrer noopener" className="btn-shine flex h-12 w-full items-center justify-center gap-2 rounded-full bg-espresso-900 text-[12.5px] font-bold text-cream-50 transition-all hover:-translate-y-0.5 hover:bg-espresso-800"><WhatsApp className="h-4 w-4" /> Contact Sogno on WhatsApp</a>}
               <button
                 type="button"
                 onClick={() => {
