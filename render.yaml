@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: sogno-order-api
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: npm run server
+    healthCheckPath: /api/store
+    disk:
+      name: sogno-sqlite-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: /var/data/sogno.sqlite
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
