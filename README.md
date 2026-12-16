@@ -13,7 +13,16 @@ ADMIN_PASSWORD_HASH="$(node -e 'console.log(require("bcryptjs").hashSync(process
 
 Open http://localhost:5173 for customers and http://localhost:5173/admin for staff. Configure a real, unique password; do not use the example phrase. `dev:app` starts Vite and the API together. SQLite data is persisted in `data/sogno.sqlite` (override with `DB_PATH`). Keep that file private and backed up.
 
-For a production build, run `npm run build`, then set `NODE_ENV=production`, `ADMIN_PASSWORD_HASH`, and optionally `PORT` / `DB_PATH` before starting `npm run server`. The API serves `dist/` and the SQLite database must be on persistent storage. Terminate TLS at a trusted HTTPS reverse proxy. Set secure backups, monitoring, firewall rules and operating-system updates before launch.
+## Deploy the current Vercel frontend with a persistent backend
+
+The browser frontend and SQLite API must both be deployed; Vercel static hosting alone cannot run the SQLite Express server. This repository includes a `render.yaml` blueprint to run the API on Render with a persistent disk and a Vercel serverless API proxy at `/api/*`. `vercel.json` rewrites `/admin` and `/track` to the SPA entry page so deep links do not return Vercel 404s.
+
+1. Deploy this repository as a Render Blueprint using `render.yaml`. Set `ADMIN_PASSWORD_HASH` as a secret in Render. The blueprint mounts SQLite at `/var/data/sogno.sqlite`; its persistent disk requires a Render plan that supports disks.
+2. Copy the deployed API service's public root URL (for example, `https://your-api-service.onrender.com`). In Vercel Project Settings → Environment Variables, set `SOGNO_API_URL` to that root URL for Production and Preview as appropriate.
+3. Redeploy the Vercel project from the merged `main` branch. The Vercel function proxies same-origin `/api/*` calls, including the admin login cookie, to the Render API.
+4. Open `https://YOUR-DOMAIN/admin` and sign in with the password whose bcrypt hash you configured. Confirm `/api/store` loads, then test an order and staff status update before sharing the site.
+
+If `SOGNO_API_URL` is absent, the Vercel API proxy intentionally returns a clear 503 instead of pretending ordering is operational. For other hosts, run `npm run build` and `npm run server` with `NODE_ENV=production`, `ADMIN_PASSWORD_HASH`, `DB_PATH` on persistent storage, and HTTPS in front. Back up the database and test restore procedures before launch.
 
 ## Current operational features
 
