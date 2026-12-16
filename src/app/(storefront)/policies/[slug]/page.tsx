@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { getPublicStorefrontData } from "@/lib/services/catalog.service";
+import { isDemoStoreAllowed, isMongoConfigured } from "@/lib/env";
+import { SetupRequiredScreen } from "@/components/brand/SetupRequiredScreen";
 import { StorefrontShell } from "@/components/storefront/StorefrontShell";
 import { Card } from "@/components/ui/primitives";
 
@@ -12,6 +14,9 @@ export default async function PolicyPage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
+  if (!isMongoConfigured() && !isDemoStoreAllowed()) {
+    return <SetupRequiredScreen />;
+  }
   const { slug } = await params;
   const data = await getPublicStorefrontData();
   const policy = data.settings.policies.find((p) => p.slug === slug);

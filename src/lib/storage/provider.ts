@@ -12,7 +12,10 @@ export interface StoredFileResult {
 }
 
 function getLocalBaseDir(): string {
-  return path.resolve(process.cwd(), getEnv("LOCAL_UPLOAD_DIR", ".sogno-uploads"));
+  const explicit = getEnv("LOCAL_UPLOAD_DIR");
+  if (explicit) return path.resolve(process.cwd(), explicit);
+  if (process.env.VERCEL) return path.join("/tmp", "sogno-uploads");
+  return path.resolve(process.cwd(), ".sogno-uploads");
 }
 
 function ensureSafeLocalPath(scope: "proofs" | "public", filename: string): string {
